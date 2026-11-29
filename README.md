@@ -2,7 +2,7 @@
 
 rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 
-[![styleci](https://github.styleci.io/repos/158750704/shield?branch=master)](https://github.styleci.io/repos/158750704)
+[![styleci](https://github.styleci.io/repos/158750704/shield?branch=main)](https://github.styleci.io/repos/158750704)
 [![stable](https://img.shields.io/packagist/v/magicalex/rtorrent-cleaner?color=green&style=flat-square)](https://packagist.org/packages/magicalex/rtorrent-cleaner)
 ![GitHub All Releases](https://img.shields.io/github/downloads/magicalex/rtorrent-cleaner/total?style=flat-square)
 
@@ -359,7 +359,7 @@ composer build
 2. Push a tag with the same version, for example `1.0.0`.
 
 GitHub Actions then publishes the GitHub release with `rtorrent-cleaner.phar` and its SHA-256, and the
-Docker images `1.0.0` and `1.0` (`latest` follows master). The release fails if the tag is not the version
+Docker images `1.0.0` and `1.0` (`latest` follows main). The release fails if the tag is not the version
 of the application.
 
 ## Development
@@ -372,4 +372,4 @@ composer analyse  # PHPStan, max level
 
 ## License
 
-rtorrent-cleaner is released under the [MIT License](https://github.com/Magicalex/rtorrent-cleaner/blob/master/LICENSE).
+rtorrent-cleaner is released under the [MIT License](https://github.com/Magicalex/rtorrent-cleaner/blob/main/LICENSE).
