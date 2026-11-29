@@ -13,7 +13,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
 class TorrentsCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('torrents')
@@ -26,7 +26,7 @@ class TorrentsCommand extends Command
             );
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $time = (new Stopwatch())->start('torrent');
         Helpers::title('rtorrent-cleaner - torrents', $output);

@@ -14,7 +14,7 @@ final class DebugTest extends TestCase
     public function testOnlyReadsInformation(): void
     {
         $calls = [];
-        $rtorrent = $this->createMock(Rtorrent::class);
+        $rtorrent = $this->createStub(Rtorrent::class);
         $rtorrent->method('call')->willReturnCallback(function (string $method) use (&$calls) {
             $calls[] = $method;
 
@@ -38,7 +38,7 @@ final class DebugTest extends TestCase
 
     public function testShowsTheErrorOfACommandThisRtorrentDoesNotSupport(): void
     {
-        $rtorrent = $this->createMock(Rtorrent::class);
+        $rtorrent = $this->createStub(Rtorrent::class);
         $rtorrent->method('call')->willReturnCallback(function (string $method) {
             if ($method === 'd.peer_exchange') {
                 throw new FaultException('method not found: d.peer_exchange', -32601);

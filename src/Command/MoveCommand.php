@@ -16,7 +16,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
 class MoveCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('mv')
@@ -59,7 +59,7 @@ class MoveCommand extends Command
             );
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $time = (new Stopwatch())->start('mv');
         $console = new Output($output, $input->getOption('log'));

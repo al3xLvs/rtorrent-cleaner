@@ -13,7 +13,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
 class DebugCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('debug')
@@ -31,7 +31,7 @@ class DebugCommand extends Command
             );
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $time = (new Stopwatch())->start('torrent');
         Helpers::title('rtorrent-cleaner - debug', $output);

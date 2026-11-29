@@ -282,7 +282,7 @@ final class CleanerTest extends TestCase
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {
-        $rtorrent = $this->createMock(Rtorrent::class);
+        $rtorrent = $this->createStub(Rtorrent::class);
         $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals) {
             if ($method === 'd.multicall2') {
                 return array_map(fn (array $torrent) => array_slice($torrent, 0, 3), $torrents);

@@ -16,7 +16,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
 class ReportCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('report')
@@ -48,7 +48,7 @@ class ReportCommand extends Command
             );
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $time = (new Stopwatch())->start('report');
         $console = new Output($output, $input->getOption('log'));

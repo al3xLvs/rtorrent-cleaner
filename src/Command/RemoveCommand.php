@@ -16,7 +16,7 @@ use Symfony\Component\Stopwatch\Stopwatch;
 
 class RemoveCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('rm')
@@ -54,7 +54,7 @@ class RemoveCommand extends Command
             );
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $time = (new Stopwatch())->start('rm');
         $console = new Output($output, $input->getOption('log'));

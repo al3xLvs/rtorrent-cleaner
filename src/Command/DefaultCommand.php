@@ -8,7 +8,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class DefaultCommand extends ListCommand
 {
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $output->writeln([
             '      _                            _          _',

@@ -53,7 +53,14 @@ final class RecordedResponsesTest extends TestCase
         $this->assertSame($expected, $rtorrent->protocol());
     }
 
-    #[DataProvider('versions')]
+    public static function backends(): iterable
+    {
+        foreach (self::versions() as $name => [$version]) {
+            yield $name => [$version];
+        }
+    }
+
+    #[DataProvider('backends')]
     public function testDecodesTheXmlRpcOutputOfEveryBackend(string $version): void
     {
         $this->server = FakeScgiServer::start([self::fixture($version, 'xml-d.multicall2')]);
@@ -63,7 +70,7 @@ final class RecordedResponsesTest extends TestCase
         $this->assertSame(self::TORRENTS, self::sorted($result));
     }
 
-    #[DataProvider('versions')]
+    #[DataProvider('backends')]
     public function testDecodesXmlRpcFaults(string $version): void
     {
         $this->server = FakeScgiServer::start([self::fixture($version, 'xml-fault-unknown-method')]);
