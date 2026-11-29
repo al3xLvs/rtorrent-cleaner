@@ -7,6 +7,8 @@ namespace Rtcleaner\Tests;
 use PHPUnit\Framework\TestCase;
 use Rtcleaner\Cleaner;
 use Rtcleaner\Rpc\FaultException;
+use Rtcleaner\Rpc\Protocol;
+use Rtcleaner\Rpc\RpcException;
 use Rtcleaner\Rtorrent;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -320,6 +322,43 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testNamesTheTorrentThatMadeTheScanFail(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $rtorrent = $this->rtorrent([
+            ['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]],
+            ['BBB', 'Removed', $root.'/downloads', new FaultException('Could not find info-hash.', -501)]
+        ]);
+
+        $this->expectException(RpcException::class);
+        $this->expectExceptionMessage('Unable to list the files of the torrent "Removed" (BBB): Could not find info-hash. The torrent was probably removed from rtorrent during the scan: run the command again.');
+
+        new Cleaner($rtorrent, [], [], new BufferedOutput());
+    }
+
+    public function testSuggestsXmlRpcWhenJsonRpcCannotSendATorrent(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $rtorrent = $this->rtorrent([['AAA', 'caf', $root.'/downloads', new FaultException('internal error', -32603)]], [], Protocol::Json);
+
+        $this->expectException(RpcException::class);
+        $this->expectExceptionMessage('Unable to list the files of the torrent "caf" (AAA): internal error. If a name is not valid UTF-8, JSON-RPC cannot send it: run the command again with --rpc=xml.');
+
+        new Cleaner($rtorrent, [], [], new BufferedOutput());
+    }
+
+    public function testExplainsWhyTheTorrentsCannotBeListed(): void
+    {
+        $rtorrent = $this->createStub(Rtorrent::class);
+        $rtorrent->method('call')->willThrowException(new FaultException('internal error', -32603));
+        $rtorrent->method('protocol')->willReturn(Protocol::Json);
+
+        $this->expectException(RpcException::class);
+        $this->expectExceptionMessage('Unable to list the torrents: internal error. If a name is not valid UTF-8, JSON-RPC cannot send it: run the command again with --rpc=xml.');
+
+        new Cleaner($rtorrent, [], [], new BufferedOutput());
+    }
+
     public function testIgnoresTheMissingFilesThatRtorrentDoesNotDownload(): void
     {
         $root = $this->createTree(['downloads/Album/01.flac' => '01', 'downloads/Album/02.flac' => 'not downloaded, but present']);
@@ -446,8 +485,8 @@ final class CleanerTest extends TestCase
     }
 
     /**
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority), .torrent file, multi-file
-     * @param array<string, string>                                                                                         $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>|FaultException, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority) or the error of f.multicall, .torrent file, multi-file
+     * @param array<string, string>                                                                                                        $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
@@ -457,12 +496,13 @@ final class CleanerTest extends TestCase
     /**
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
      *
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority), .torrent file, multi-file
-     * @param array<string, string>                                                                                         $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>|FaultException, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority) or the error of f.multicall, .torrent file, multi-file
+     * @param array<string, string>                                                                                                        $globals  results of the global commands
      */
-    private function rtorrent(array $torrents, array $globals = []): Rtorrent
+    private function rtorrent(array $torrents, array $globals = [], Protocol $protocol = Protocol::Xml): Rtorrent
     {
         $rtorrent = $this->createStub(Rtorrent::class);
+        $rtorrent->method('protocol')->willReturn($protocol);
         $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals): mixed {
             if ($method === 'd.multicall2') {
                 return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? '', $torrent[5] ?? 0], $torrents);
@@ -471,6 +511,10 @@ final class CleanerTest extends TestCase
             if ($method === 'f.multicall') {
                 foreach ($torrents as [$hash, , , $files]) {
                     if ($hash === $params[0]) {
+                        if ($files instanceof FaultException) {
+                            throw $files;
+                        }
+
                         return array_map(fn (array $file): array => [$file[0], $file[1], $file[2] ?? 1], $files);
                     }
                 }

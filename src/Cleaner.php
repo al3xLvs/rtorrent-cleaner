@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rtcleaner;
 
 use Rtcleaner\Rpc\FaultException;
+use Rtcleaner\Rpc\Protocol;
 use Rtcleaner\Rpc\RpcException;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -281,7 +282,13 @@ final class Cleaner
 
     private function loadTorrents(): void
     {
-        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'main', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']), 5, 'd.multicall2');
+        try {
+            $result = $this->rtorrent->call('d.multicall2', ['', 'main', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']);
+        } catch (FaultException $e) {
+            throw new RpcException('Unable to list the torrents: '.rtrim($e->getFaultString(), '.').'.'.$this->scanFailureHint($e), 0, $e);
+        }
+
+        $torrents = self::rows($result, 5, 'd.multicall2');
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {
@@ -318,7 +325,13 @@ final class Cleaner
                 $directories[] = $directory;
             }
 
-            foreach (self::rows($this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=', 'f.priority=']), 3, 'f.multicall') as $file) {
+            try {
+                $files = $this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=', 'f.priority=']);
+            } catch (FaultException $e) {
+                throw new RpcException('Unable to list the files of the torrent "'.$name.'" ('.$hash.'): '.rtrim($e->getFaultString(), '.').'.'.$this->scanFailureHint($e), 0, $e);
+            }
+
+            foreach (self::rows($files, 3, 'f.multicall') as $file) {
                 $path = self::string($file[0], 'f.multicall');
                 // An integer, or a float on 32-bit PHP above 2 GiB.
                 $size = self::size($file[1], 'f.multicall');
@@ -349,6 +362,23 @@ final class Cleaner
         $this->directories = self::scanRoots($directories);
         $progressBar->setMessage('<fg=green>completed successfully!</>', 'status');
         $progressBar->finish();
+    }
+
+    /**
+     * How to get past an error of rtorrent during the scan, which stops before anything is deleted or moved.
+     */
+    private function scanFailureHint(FaultException $e): string
+    {
+        // "Could not find info-hash." (XML-RPC), "invalid parameters: info-hash not found" (JSON-RPC).
+        if (stripos($e->getFaultString(), 'info-hash') !== false) {
+            return ' The torrent was probably removed from rtorrent during the scan: run the command again.';
+        }
+
+        if ($this->rtorrent->protocol() === Protocol::Json) {
+            return ' If a name is not valid UTF-8, JSON-RPC cannot send it: run the command again with --rpc=xml.';
+        }
+
+        return '';
     }
 
     /**
