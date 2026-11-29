@@ -2,7 +2,6 @@
 
 rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 
-[![styleci](https://github.styleci.io/repos/158750704/shield?branch=main)](https://github.styleci.io/repos/158750704)
 [![stable](https://img.shields.io/packagist/v/magicalex/rtorrent-cleaner?color=green&style=flat-square)](https://packagist.org/packages/magicalex/rtorrent-cleaner)
 ![GitHub All Releases](https://img.shields.io/github/downloads/magicalex/rtorrent-cleaner/total?style=flat-square)
 
@@ -366,8 +365,10 @@ of the application.
 
 ```sh
 composer install
-composer test     # PHPUnit
-composer analyse  # PHPStan, max level
+composer test      # PHPUnit
+composer analyse   # PHPStan, max level
+composer cs-check  # coding style (PHP-CS-Fixer)
+composer cs-fix    # fixes the coding style
 ```
 
 ## License
