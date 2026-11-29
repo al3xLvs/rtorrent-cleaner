@@ -24,6 +24,7 @@ use Rtcleaner\Rpc\XmlRpcCodec;
 class Rtorrent
 {
     private ?Codec $codec = null;
+    private ?string $clientVersion = null;
 
     public function __construct(
         private readonly ScgiTransport $transport,
@@ -59,6 +60,27 @@ class Rtorrent
         return $this->codec()->protocol();
     }
 
+    /**
+     * Version of rtorrent ("0.9.8", "0.16.29"), or an empty string when it is unknown. The
+     * detection of the protocol reads it: system.client_version is then not called again.
+     */
+    public function clientVersion(): string
+    {
+        $this->codec();
+
+        if ($this->clientVersion === null) {
+            try {
+                $version = $this->call('system.client_version');
+            } catch (FaultException) {
+                $version = '';
+            }
+
+            $this->clientVersion = is_string($version) ? $version : '';
+        }
+
+        return $this->clientVersion;
+    }
+
     private function codec(): Codec
     {
         return $this->codec ??= match ($this->protocol) {
@@ -73,7 +95,8 @@ class Rtorrent
         $json = new JsonRpcCodec();
 
         try {
-            $this->send($json, 'system.client_version', []);
+            $version = $this->send($json, 'system.client_version', []);
+            $this->clientVersion = is_string($version) ? $version : null;
 
             return $json;
         } catch (ConnectionException $e) {

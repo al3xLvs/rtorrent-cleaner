@@ -282,13 +282,17 @@ final class Cleaner
 
     private function loadTorrents(): void
     {
+        // rtorrent 0.16.16 renamed d.multicall2 to d.multicall and kept d.multicall2 as a deprecated
+        // alias. Older versions, such as 0.9.8, have no d.multicall.
+        $multicall = version_compare($this->rtorrent->clientVersion(), '0.16.16', '>=') ? 'd.multicall' : 'd.multicall2';
+
         try {
-            $result = $this->rtorrent->call('d.multicall2', ['', 'main', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']);
+            $result = $this->rtorrent->call($multicall, ['', 'main', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']);
         } catch (FaultException $e) {
             throw new RpcException('Unable to list the torrents: '.rtrim($e->getFaultString(), '.').'.'.$this->scanFailureHint($e), 0, $e);
         }
 
-        $torrents = self::rows($result, 5, 'd.multicall2');
+        $torrents = self::rows($result, 5, $multicall);
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {
@@ -307,14 +311,14 @@ final class Cleaner
         $progressBar->start();
 
         foreach ($torrents as $torrent) {
-            $hash = self::string($torrent[0], 'd.multicall2');
-            $name = self::string($torrent[1], 'd.multicall2');
-            $directory = $this->absolutePath(self::string($torrent[2], 'd.multicall2'), 'the torrent "'.$name.'"');
+            $hash = self::string($torrent[0], $multicall);
+            $name = self::string($torrent[1], $multicall);
+            $directory = $this->absolutePath(self::string($torrent[2], $multicall), 'the torrent "'.$name.'"');
 
-            $this->trackTiedFile(self::string($torrent[3], 'd.multicall2'), $name);
+            $this->trackTiedFile(self::string($torrent[3], $multicall), $name);
 
             // A multi-file torrent is stored in its own directory, inside the download directory.
-            if (!is_dir(self::flag($torrent[4], 'd.multicall2') ? dirname($directory) : $directory)) {
+            if (!is_dir(self::flag($torrent[4], $multicall) ? dirname($directory) : $directory)) {
                 $this->unreachableTorrents[] = ['hash' => $hash, 'torrent' => $name, 'directory' => $directory];
                 $progressBar->advance();
 

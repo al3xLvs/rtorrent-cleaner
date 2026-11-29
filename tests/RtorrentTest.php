@@ -149,6 +149,26 @@ final class RtorrentTest extends TestCase
         }
     }
 
+    public function testReadsTheVersionOfRtorrentOnce(): void
+    {
+        $this->server = FakeScgiServer::rtorrent(['system.client_version' => '0.16.29']);
+
+        $auto = $this->client(Protocol::Auto);
+        $this->assertSame(Protocol::Json, $auto->protocol());
+        $this->assertSame('0.16.29', $auto->clientVersion());
+        $this->assertCount(1, $this->server->requests(), 'given by the detection of the protocol');
+
+        $this->assertSame('0.16.29', $this->client(Protocol::Xml)->clientVersion());
+        $this->assertCount(2, $this->server->requests(), 'asked once without detection');
+    }
+
+    public function testTheVersionOfRtorrentMayBeUnknown(): void
+    {
+        $this->server = FakeScgiServer::rtorrent([]);
+
+        $this->assertSame('', $this->client(Protocol::Json)->clientVersion());
+    }
+
     public function testTheFakeRtorrentAnswersInTheProtocolOfTheRequest(): void
     {
         $this->server = FakeScgiServer::rtorrent([

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rtcleaner\Tests\Command;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 final class ReportCommandTest extends CommandTestCase
 {
     public function testWarnsThatEveryFileIsListedWhenRtorrentHasNoTorrent(): void
@@ -65,7 +67,7 @@ final class ReportCommandTest extends CommandTestCase
         $this->execute('report');
 
         // "default" is the view of the ncurses interface, which rtorrent.rc may filter.
-        $parameters = $this->calledParameters('d.multicall2');
+        $parameters = $this->calledParameters('d.multicall');
         $this->assertCount(1, $parameters);
         $this->assertSame('main', $parameters[0][1] ?? null);
     }
@@ -76,11 +78,41 @@ final class ReportCommandTest extends CommandTestCase
         $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
 
         $this->execute('report');
+        $auto = $this->calledMethods();
         $this->execute('report', ['--rpc' => 'json']);
+        $forced = array_slice($this->calledMethods(), count($auto));
 
-        $methods = $this->calledMethods();
-        $this->assertSame('system.client_version', $methods[0], 'auto mode probes JSON-RPC first');
-        $this->assertSame(1, array_count_values($methods)['system.client_version'], '--rpc=json does not probe');
+        $this->assertSame('system.client_version', $auto[0] ?? null, 'auto mode probes JSON-RPC first');
+        $this->assertSame(1, array_count_values($auto)['system.client_version'], 'the probe also gives the version of rtorrent');
+        $this->assertSame(1, array_count_values($forced)['system.client_version'] ?? 0, '--rpc=json only asks the version of rtorrent');
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, string}>
+     */
+    public static function multicalls(): iterable
+    {
+        yield 'rtorrent 0.16.17' => ['0.16.17', [], 'd.multicall'];
+        yield 'rtorrent 0.16.16' => ['0.16.16', [], 'd.multicall'];
+        yield 'rtorrent 0.16.12' => ['0.16.12', [], 'd.multicall2'];
+        yield 'rtorrent 0.9.8 in XML-RPC' => ['0.9.8', ['--rpc' => 'xml'], 'd.multicall2'];
+    }
+
+    /**
+     * @param array<string, string> $input
+     */
+    #[DataProvider('multicalls')]
+    public function testListsTheTorrentsWithTheMulticallOfTheVersionOfRtorrent(string $version, array $input, string $multicall): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/orphan.txt' => 'orphan']);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]], ['system.client_version' => $version]);
+
+        $display = $this->execute('report', $input)->getDisplay();
+
+        $this->assertStringContainsString($root.'/downloads/orphan.txt', $display);
+        $this->assertStringNotContainsString($root.'/downloads/movie.mkv', $display);
+        $this->assertContains($multicall, $this->calledMethods());
+        $this->assertNotContains($multicall === 'd.multicall' ? 'd.multicall2' : 'd.multicall', $this->calledMethods());
     }
 
     public function testLogsTheOutputInAFile(): void

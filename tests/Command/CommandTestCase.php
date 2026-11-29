@@ -30,10 +30,13 @@ abstract class CommandTestCase extends TestCase
      */
     protected function startRtorrent(array $torrents, array $globals = []): void
     {
+        $rows = array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? '', $torrent[5] ?? 0], $torrents);
+        // d.multicall since rtorrent 0.16.16, d.multicall2 before.
         $routes = $globals + [
             'system.client_version' => '0.16.17',
             'session.path'          => '',
-            'd.multicall2'          => array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? '', $torrent[5] ?? 0], $torrents)
+            'd.multicall'           => $rows,
+            'd.multicall2'          => $rows
         ];
 
         foreach ($torrents as [$hash, , , $files]) {
@@ -44,7 +47,7 @@ abstract class CommandTestCase extends TestCase
     }
 
     /**
-     * JSON-RPC methods received by the fake rtorrent, in order.
+     * Methods received by the fake rtorrent, in JSON-RPC or XML-RPC, in order.
      *
      * @return list<string>
      */
@@ -53,6 +56,16 @@ abstract class CommandTestCase extends TestCase
         $methods = [];
 
         foreach ($this->rtorrent()->requests() as $request) {
+            if (str_starts_with(ltrim($request['body']), '<')) {
+                if (preg_match('#<methodName>([^<]*)</methodName>#', $request['body'], $match) !== 1) {
+                    self::fail('XML-RPC request without methodName: '.$request['body']);
+                }
+
+                $methods[] = $match[1];
+
+                continue;
+            }
+
             $call = json_decode($request['body'], true, 512, JSON_THROW_ON_ERROR);
             self::assertIsArray($call);
             self::assertIsString($call['method'] ?? null);
