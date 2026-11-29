@@ -18,6 +18,82 @@ final class RemoveCommandTest extends CommandTestCase
         $this->assertFileDoesNotExist($root.'/downloads/orphan.txt');
     }
 
+    public function testAsksBeforeRemovingEachEmptyDirectory(): void
+    {
+        $root = $this->createDirectories(['nested/inner', 'empty']);
+
+        $tester = $this->execute('rm', [], ['yes', 'no', 'yes']);
+
+        $this->assertDirectoryDoesNotExist($root.'/downloads/nested/inner');
+        $this->assertDirectoryExists($root.'/downloads/empty');
+        $this->assertDirectoryDoesNotExist($root.'/downloads/nested', 'emptied by the removal of its subdirectory');
+        $this->assertSame(0, $tester->getStatusCode());
+    }
+
+    public function testDoesNotAskForADirectoryThatIsNotEmpty(): void
+    {
+        $root = $this->createDirectories(['nested/inner', 'empty']);
+
+        $tester = $this->execute('rm', [], ['no', 'yes']);
+
+        $this->assertDirectoryExists($root.'/downloads/nested/inner');
+        $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
+        $this->assertSame(2, substr_count($tester->getDisplay(), 'Do you want delete the empty directory'), 'nested still holds inner');
+    }
+
+    public function testKeepsTheEmptyDirectoriesWithoutConfirmation(): void
+    {
+        $root = $this->createDirectories(['nested/inner', 'empty']);
+
+        $this->execute('rm');
+
+        $this->assertDirectoryExists($root.'/downloads/nested/inner');
+        $this->assertDirectoryExists($root.'/downloads/empty');
+    }
+
+    public function testRemovesTheEmptyDirectoriesWithAssumeYesExceptTheExcludedOnes(): void
+    {
+        $root = $this->createDirectories(['nested/inner', 'keep/inner', 'synced/.stfolder']);
+
+        $tester = $this->execute('rm', ['--assume-yes' => true, '--exclude-dirs' => ['keep']]);
+
+        $this->assertDirectoryDoesNotExist($root.'/downloads/nested');
+        $this->assertDirectoryExists($root.'/downloads/keep/inner');
+        $this->assertDirectoryExists($root.'/downloads/synced/.stfolder', 'hidden directories are markers');
+        $this->assertSame(0, $tester->getStatusCode());
+    }
+
+    public function testQuitStopsTheCommand(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/orphan.txt' => 'orphan']);
+        mkdir($root.'/downloads/empty');
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $tester = $this->execute('rm', [], ['quit']);
+
+        $this->assertFileExists($root.'/downloads/orphan.txt');
+        $this->assertDirectoryExists($root.'/downloads/empty');
+        $this->assertStringNotContainsString('empty directory', $tester->getDisplay(), 'no question about the directories after quit');
+    }
+
+    public function testReportsADirectoryThatCannotBeRemovedAndCarriesOn(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can remove a directory from a read-only parent.');
+        }
+
+        $root = $this->createDirectories(['locked/inner', 'empty']);
+        chmod($root.'/downloads/locked', 0555);
+
+        $tester = $this->execute('rm', ['--assume-yes' => true]);
+
+        chmod($root.'/downloads/locked', 0755);
+        $this->assertStringContainsString('Unable to remove the directory "'.$root.'/downloads/locked/inner"', $tester->getDisplay());
+        $this->assertDirectoryExists($root.'/downloads/locked/inner');
+        $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
+        $this->assertSame(1, $tester->getStatusCode());
+    }
+
     public function testRefusesToDeleteAnythingWhenRtorrentHasNoTorrent(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
@@ -31,5 +107,21 @@ final class RemoveCommandTest extends CommandTestCase
         }
 
         $this->assertFileExists($root.'/downloads/movie.mkv');
+    }
+
+    /**
+     * A download directory with one tracked file and the given empty directories.
+     */
+    private function createDirectories(array $directories): string
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+
+        foreach ($directories as $directory) {
+            mkdir($root.'/downloads/'.$directory, 0777, true);
+        }
+
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        return $root;
     }
 }

@@ -23,6 +23,7 @@ class Cleaner
     protected $trackedInodes = [];
     protected $untrackedFileData;
     protected $skippedFileData;
+    protected $emptyDirectories = [];
 
     /**
      * @param array $protectedPaths directories never scanned, in addition to the session directory of rtorrent
@@ -309,44 +310,57 @@ class Cleaner
         return $this->skippedFileData;
     }
 
-    public function getEmptyDirectory()
+    /**
+     * Directories that contain no file at any depth, deepest first: removed in this order, the
+     * directories that only held empty directories become empty in turn. Hidden directories
+     * (markers such as .stfolder), symbolic links and excluded or protected directories are
+     * never listed.
+     */
+    public function getEmptyDirectories()
     {
-        $emptyDirectory = [];
-        $finder = (new Finder())->in($this->directories)->directories();
+        $holdsFiles = [];
 
-        if ($this->protectedPaths !== []) {
-            $finder->filter(fn (\SplFileInfo $dir) => !$this->isProtected($dir->getPathname()));
-        }
-
-        foreach ($finder as $dir) {
-            $isEmpty = true;
-            $handle = opendir($dir->getPathname());
-
-            while (($entry = readdir($handle)) !== false) {
-                if ($entry !== '.' && $entry !== '..') {
-                    $isEmpty = false;
-                    break;
-                }
+        // Everything counts, hidden or not: a directory holding a hidden file is not empty.
+        foreach ((new Finder())->in($this->directories)->ignoreDotFiles(false)->ignoreVCS(false) as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                continue;
             }
 
-            closedir($handle);
-
-            if ($isEmpty) {
-                $emptyDirectory[] = $dir->getPathname();
+            for ($dir = dirname($entry->getPathname()); !isset($holdsFiles[$dir]) && !in_array($dir, $this->directories, true); $dir = dirname($dir)) {
+                $holdsFiles[$dir] = true;
             }
         }
 
-        return $emptyDirectory;
+        $directories = [];
+
+        foreach ($this->finder()->ignoreDotFiles(true)->ignoreVCS(true)->directories() as $dir) {
+            if (!$dir->isLink() && !isset($holdsFiles[$dir->getPathname()])) {
+                $directories[] = $dir->getPathname();
+            }
+        }
+
+        usort($directories, fn ($a, $b) => substr_count($b, '/') <=> substr_count($a, '/') ?: strcmp($a, $b));
+
+        return $this->emptyDirectories = $directories;
     }
 
-    public function removeDirectory($emptyDirectory)
+    public function isEmptyDirectory($path)
     {
-        foreach ($emptyDirectory as $dir) {
-            rmdir($dir);
-            $list[] = Helpers::truncate($dir);
+        return is_dir($path) && !is_link($path) && !(new \FilesystemIterator($path))->valid();
+    }
+
+    /**
+     * Removes a directory listed by getEmptyDirectories() if it is still empty.
+     */
+    public function removeDirectory($path)
+    {
+        if (!in_array($path, $this->emptyDirectories, true) || !$this->isEmptyDirectory($path)) {
+            throw new \RuntimeException('"'.$path.'" is not an empty directory of this scan.');
         }
 
-        return $list;
+        if (!@rmdir($path)) {
+            throw new \RuntimeException('Unable to remove the directory "'.$path.'": '.(error_get_last()['message'] ?? 'unknown error').'.');
+        }
     }
 
     public function deleteTorrent($hash)

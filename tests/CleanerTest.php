@@ -177,6 +177,48 @@ final class CleanerTest extends TestCase
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
     }
 
+    public function testListsTheEmptyDirectoriesDeepestFirst(): void
+    {
+        $root = $this->createTree([
+            'downloads/movie.mkv'          => 'movie',
+            'downloads/full/file.txt'      => 'not empty',
+            'downloads/hidden/.marker'     => 'a hidden file is a file',
+            'downloads/repository/.git/HEAD' => 'ref'
+        ]);
+        foreach (['a/b/c', 'a/d', 'keep/empty', 'session', '.stfolder', 'Album/.thumbnails'] as $dir) {
+            mkdir($root.'/downloads/'.$dir, 0777, true);
+        }
+        symlink($root.'/downloads/a/d', $root.'/downloads/link');
+        $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]], ['session.path' => $root.'/downloads/session']);
+
+        $cleaner = new Cleaner($rtorrent, null, ['keep'], new BufferedOutput());
+
+        $this->assertSame(
+            [$root.'/downloads/a/b/c', $root.'/downloads/a/b', $root.'/downloads/a/d', $root.'/downloads/Album', $root.'/downloads/a'],
+            $cleaner->getEmptyDirectories()
+        );
+    }
+
+    public function testRemovesOnlyTheEmptyDirectoriesOfTheScan(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        mkdir($root.'/downloads/empty');
+        $cleaner = $this->cleaner([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+        $cleaner->getEmptyDirectories();
+
+        foreach ([$root.'/downloads', $root, $root.'/downloads/movie.mkv'] as $path) {
+            try {
+                $cleaner->removeDirectory($path);
+                $this->fail($path.' must not be removed.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('is not an empty directory of this scan', $e->getMessage());
+            }
+        }
+
+        $cleaner->removeDirectory($root.'/downloads/empty');
+        $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
+    }
+
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
      */

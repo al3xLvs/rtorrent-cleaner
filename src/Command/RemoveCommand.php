@@ -6,6 +6,7 @@ use Rtcleaner\Cleaner;
 use Rtcleaner\Helpers;
 use Rtcleaner\Log\Output;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -67,6 +68,8 @@ class RemoveCommand extends Command
         );
 
         $cleaner->assertTorrentsLoaded();
+        $quit = false;
+        $failures = 0;
         $filesNotTracked = $cleaner->getFilesNotTracked();
         $nbFileNotTracked = count($filesNotTracked);
         $helper = $this->getHelper('question');
@@ -94,6 +97,7 @@ class RemoveCommand extends Command
                     } elseif ($answer == 'no') {
                         $console->writeln('<fg=yellow>file not deleted.</>');
                     } elseif ($answer == 'quit') {
+                        $quit = true;
                         break;
                     }
                 }
@@ -106,17 +110,41 @@ class RemoveCommand extends Command
             $console->writeln('> <fg=yellow>'.$skippedFiles.' files ignored: their name is not valid UTF-8 (see the report command).</>');
         }
 
-        $emptyDirectory = $cleaner->getEmptyDirectory();
+        $emptyDirectories = $quit ? [] : $cleaner->getEmptyDirectories();
 
-        if (count($emptyDirectory) === 0) {
+        if (!$quit && count($emptyDirectories) === 0) {
             $console->writeln('> <fg=green>No empty directory.</>');
-        } else {
-            while (count($emptyDirectory) > 0) {
-                $removedDirectory = $cleaner->removeDirectory($emptyDirectory);
-                foreach ($removedDirectory as $folder) {
-                    $console->writeln('directory: <fg=yellow>'.$folder.'</> has been removed.');
+        }
+
+        foreach ($emptyDirectories as $directory) {
+            // A parent becomes empty only once its empty subdirectories are removed.
+            if (!$cleaner->isEmptyDirectory($directory)) {
+                continue;
+            }
+
+            if ($input->getOption('assume-yes') !== true) {
+                $viewDirectory = OutputFormatter::escape(Helpers::truncate($directory, 70));
+                $ask = PHP_EOL.'<options=bold>Do you want delete the empty directory: <fg=red;options=bold,underscore>'.$viewDirectory.'</> ? (defaults: no)</>';
+                $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
+                $question->setErrorMessage('Option %s is invalid.');
+                $answer = $helper->ask($input, $output, $question);
+
+                if ($answer === 'quit') {
+                    break;
                 }
-                $emptyDirectory = $cleaner->getEmptyDirectory();
+
+                if ($answer !== 'yes') {
+                    $console->writeln('<fg=yellow>directory not deleted.</>');
+                    continue;
+                }
+            }
+
+            try {
+                $cleaner->removeDirectory($directory);
+                $console->writeln('directory: <fg=yellow>'.OutputFormatter::escape(Helpers::truncate($directory)).'</> has been removed.');
+            } catch (\RuntimeException $e) {
+                $console->writeln('<fg=red>'.OutputFormatter::escape($e->getMessage()).'</>');
+                $failures++;
             }
         }
 
@@ -127,6 +155,6 @@ class RemoveCommand extends Command
         $time = Helpers::humanTime($event->getDuration());
         $console->writeln(['', '> time: '.$time.', torrents: '.$torrents.', free: '.$space.', date: '.$date]);
 
-        return 0;
+        return $failures === 0 ? 0 : 1;
     }
 }
