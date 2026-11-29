@@ -41,7 +41,8 @@ final class FakeScgiServer
     }
 
     /**
-     * JSON-RPC rtorrent answering by method: ["d.multicall2" => [...], "f.multicall <hash>" => [...]].
+     * rtorrent answering by method, in JSON-RPC or XML-RPC like the request:
+     * ["d.multicall2" => [...], "f.multicall <hash>" => [...]].
      *
      * @param array<string, mixed> $routes
      */

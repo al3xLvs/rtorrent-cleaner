@@ -149,6 +149,30 @@ final class RtorrentTest extends TestCase
         }
     }
 
+    public function testTheFakeRtorrentAnswersInTheProtocolOfTheRequest(): void
+    {
+        $this->server = FakeScgiServer::rtorrent([
+            'directory.default' => '/data/downloads',
+            'f.multicall AAA'   => [['café & <co>.mkv', 5368709120, 1]],
+            'd.is_open AAA'     => true
+        ]);
+
+        foreach ([Protocol::Json, Protocol::Xml] as $protocol) {
+            $rtorrent = $this->client($protocol);
+
+            $this->assertSame('/data/downloads', $rtorrent->call('directory.default'), $protocol->label());
+            $this->assertSame([['café & <co>.mkv', 5368709120, 1]], $rtorrent->call('f.multicall', ['AAA', '', 'f.path=']), $protocol->label());
+            $this->assertTrue($rtorrent->call('d.is_open', ['AAA']), $protocol->label());
+
+            try {
+                $rtorrent->call('d.name', ['AAA']);
+                $this->fail('A FaultException was expected with '.$protocol->label().'.');
+            } catch (FaultException $e) {
+                $this->assertSame('d.name', $e->getMethod());
+            }
+        }
+    }
+
     private function client(Protocol $protocol): Rtorrent
     {
         self::assertNotNull($this->server);

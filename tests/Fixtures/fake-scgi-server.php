@@ -12,8 +12,9 @@ declare(strict_types=1);
  * SCGI response (base64), "close" to close the connection without answering, or "hang"
  * to keep it open without answering while the next connections are served.
  *
- * When responses.json is {"routes": {...}}, it behaves as a JSON-RPC rtorrent instead and
- * answers every connection: the result of "<method> <target>" or "<method>", else an error.
+ * When responses.json is {"routes": {...}}, it behaves as an rtorrent instead and answers every
+ * connection, in JSON-RPC or XML-RPC like the request: the result of "<method> <target>" or
+ * "<method>", else an error.
  */
 
 /**
@@ -73,11 +74,67 @@ function logRequest(string $dir, array $request): void
 }
 
 /**
- * JSON-RPC response of the fake rtorrent to a request body.
+ * Response of the fake rtorrent to a request body, in the protocol of the request.
  *
  * @param array<mixed> $routes
  */
 function route(array $routes, string $body): string
+{
+    return str_starts_with(ltrim($body), '<') ? routeXml($routes, $body) : routeJson($routes, $body);
+}
+
+/**
+ * XML-RPC response: methodName and the first parameter (the target) select the route.
+ *
+ * @param array<mixed> $routes
+ */
+function routeXml(array $routes, string $body): string
+{
+    $method = $target = '';
+    $document = new DOMDocument();
+
+    if (@$document->loadXML($body, LIBXML_NONET) !== false) {
+        $xpath = new DOMXPath($document);
+        $methodName = $xpath->evaluate('string(/methodCall/methodName)');
+        $firstParam = $xpath->evaluate('string(/methodCall/params/param[1]/value)');
+        $method = is_string($methodName) ? trim($methodName) : '';
+        $target = is_string($firstParam) ? $firstParam : '';
+    }
+
+    $route = array_key_exists($method.' '.$target, $routes) ? $method.' '.$target : $method;
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\r\n".(array_key_exists($route, $routes)
+        ? '<methodResponse><params><param><value>'.xmlValue($routes[$route]).'</value></param></params></methodResponse>'
+        : '<methodResponse><fault><value>'.xmlValue(['faultCode' => -506, 'faultString' => "Method '".$method."' not defined"]).'</value></fault></methodResponse>');
+
+    return "Status: 200 OK\r\nContent-Type: text/xml\r\nContent-Length: ".strlen($xml)."\r\n\r\n".$xml;
+}
+
+/**
+ * A value in XML-RPC, with the <i8> integers of rtorrent.
+ */
+function xmlValue(mixed $value): string
+{
+    return match (true) {
+        is_string($value)                         => '<string>'.htmlspecialchars($value, ENT_XML1 | ENT_NOQUOTES, 'UTF-8').'</string>',
+        is_bool($value)                           => '<boolean>'.($value ? '1' : '0').'</boolean>',
+        is_int($value)                            => '<i8>'.$value.'</i8>',
+        is_float($value)                          => '<double>'.$value.'</double>',
+        is_array($value) && array_is_list($value) => '<array><data>'.implode('', array_map(fn (mixed $item): string => '<value>'.xmlValue($item).'</value>', $value)).'</data></array>',
+        is_array($value)                          => '<struct>'.implode('', array_map(
+            fn (int|string $name, mixed $item): string => '<member><name>'.htmlspecialchars((string) $name, ENT_XML1 | ENT_NOQUOTES, 'UTF-8').'</name><value>'.xmlValue($item).'</value></member>',
+            array_keys($value),
+            $value
+        )).'</struct>',
+        default => '<nil/>'
+    };
+}
+
+/**
+ * JSON-RPC response: the method and the first parameter (the target) select the route.
+ *
+ * @param array<mixed> $routes
+ */
+function routeJson(array $routes, string $body): string
 {
     $call = json_decode($body, true);
     $call = is_array($call) ? $call : [];
