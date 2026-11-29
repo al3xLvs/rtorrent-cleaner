@@ -31,6 +31,17 @@ final class ReportCommandTest extends CommandTestCase
         $this->assertStringNotContainsString('does not look dedicated', $this->execute('report', ['--allow-dir' => [$home]])->getDisplay());
     }
 
+    public function testExcludesADirectoryOfTheDefaultDirectory(): void
+    {
+        $root = $this->createTree(['dl/movies/film.mkv' => 'film', 'dl/movies/extra/bonus.nfo' => 'bonus', 'dl/orphan.txt' => 'orphan']);
+        $this->startRtorrent([['AAA', 'film.mkv', $root.'/dl/movies', [['film.mkv', 4]]]], ['directory.default' => $root.'/dl']);
+
+        $display = $this->execute('report', ['--exclude-dirs' => ['movies']])->getDisplay();
+
+        $this->assertStringNotContainsString('bonus.nfo', $display);
+        $this->assertStringContainsString($root.'/dl/orphan.txt', $display);
+    }
+
     public function testDetectsTheProtocolUnlessRpcIsGiven(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);

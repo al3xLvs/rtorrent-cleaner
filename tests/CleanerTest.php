@@ -320,6 +320,37 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testExcludesDirectoriesByNameRelativePathOrAbsolutePath(): void
+    {
+        $root = $this->createTree([
+            'downloads/movie.mkv'         => 'movie',
+            'downloads/Subs/a.srt'        => 'excluded by name',
+            'downloads/Album/Subs/b.srt'  => 'excluded by name, deeper',
+            'downloads/movies/old/c.txt'  => 'excluded by relative path',
+            'downloads/movies/new/d.txt'  => 'not excluded',
+            'downloads/keep/e.txt'        => 'excluded by absolute path'
+        ]);
+        mkdir($root.'/downloads/keep/empty');
+        $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $cleaner = new Cleaner($rtorrent, [], ['Subs', './movies/old/', $root.'/downloads/./keep'], new BufferedOutput());
+
+        $this->assertSame([$root.'/downloads/movies/new/d.txt'], $this->untracked($cleaner));
+        $this->assertNotContains($root.'/downloads/keep/empty', $cleaner->getEmptyDirectories());
+    }
+
+    public function testRefusesAnExcludedDirectoryThatDoesNotExist(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        // A typo must not let rm delete what the user wanted to keep.
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('The excluded directory "'.$root.'/downloads/kep" does not exist.');
+
+        new Cleaner($rtorrent, [], [$root.'/downloads/kep'], new BufferedOutput());
+    }
+
     public function testRefusesToCleanADirectoryThatIsNotDedicatedToRtorrent(): void
     {
         $root = $this->createTree([

@@ -16,6 +16,6 @@ final class Exclusions
     public array $excludeFiles = [];
 
     /** @var list<string> */
-    #[Option('Excludes directories, must be relative to the default rtorrent directory', shortcut: 'd')]
+    #[Option('Excludes directories: a name (wherever it is), a path relative to the scanned directories, or an absolute path', shortcut: 'd')]
     public array $excludeDirs = [];
 }

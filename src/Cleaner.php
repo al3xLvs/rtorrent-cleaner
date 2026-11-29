@@ -53,20 +53,27 @@ final class Cleaner
     /** @var array<string, string> scanned directories that do not look dedicated to rtorrent => reason */
     private array $undedicatedDirectories = [];
 
+    /** @var list<string> names and relative paths of the directories left out of the scan */
+    private array $relativeExclusions = [];
+
+    /** @var list<string> canonical directories left out of the scan, given as absolute paths */
+    private array $excludedPaths = [];
+
     /**
      * @param list<string> $excludeFiles       patterns of the file names left out of the scan
-     * @param list<string> $excludeDirectories directories left out of the scan, relative to the scanned directories
+     * @param list<string> $excludeDirectories directories left out of the scan: a name (wherever it is), a path relative to the scanned directories, or an absolute path
      * @param list<string> $protectedPaths     directories never scanned, in addition to the session directory of rtorrent
      * @param list<string> $allowedDirectories scanned directories that may be cleaned although they do not look dedicated to rtorrent
      */
     public function __construct(
         private readonly Rtorrent $rtorrent,
         private readonly array $excludeFiles,
-        private readonly array $excludeDirectories,
+        array $excludeDirectories,
         private readonly OutputInterface $output,
         array $protectedPaths = [],
         array $allowedDirectories = []
     ) {
+        $this->exclude($excludeDirectories);
         $this->loadTorrents();
         $this->checkDirectories($allowedDirectories);
         $this->protect($protectedPaths);
@@ -480,20 +487,51 @@ final class Cleaner
         $finder = (new Finder())
             ->in($this->directories)
             ->ignoreDotFiles(false)
-            ->exclude($this->excludeDirectories)
+            ->exclude($this->relativeExclusions)
             ->notName($this->excludeFiles);
 
-        if ($this->protectedPaths !== []) {
-            // Pruned: the protected directories are not even traversed.
+        if ($this->protectedPaths !== [] || $this->excludedPaths !== []) {
+            // Pruned: the protected and excluded directories are not even traversed.
             $finder->filter(fn (\SplFileInfo $file): bool => !$this->isProtected($file->getPathname()), true);
         }
 
         return $finder;
     }
 
+    /**
+     * Finder takes names ("movies": every directory with that name) and paths relative to the
+     * scanned directories ("movies/old"). It reads "/data/keep" as "data/keep" relative to them:
+     * absolute paths are pruned like the protected paths instead.
+     *
+     * @param list<string> $directories
+     */
+    private function exclude(array $directories): void
+    {
+        foreach ($directories as $directory) {
+            if (Paths::isAbsolute($directory)) {
+                $realPath = realpath($directory);
+
+                if ($realPath === false || !is_dir($realPath)) {
+                    throw new \RuntimeException('The excluded directory "'.$directory.'" does not exist.');
+                }
+
+                $this->excludedPaths[] = $realPath;
+
+                continue;
+            }
+
+            // Finder never sees "./movies/", only "movies".
+            $relative = trim((string) preg_replace('#^(?:\./)+#', '', $directory), '/');
+
+            if ($relative !== '') {
+                $this->relativeExclusions[] = $relative;
+            }
+        }
+    }
+
     private function isProtected(string $path): bool
     {
-        foreach ($this->protectedPaths as $protectedPath) {
+        foreach ([...$this->protectedPaths, ...$this->excludedPaths] as $protectedPath) {
             if (Paths::isWithin($path, $protectedPath)) {
                 return true;
             }

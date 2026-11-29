@@ -136,14 +136,17 @@ rtorrent-cleaner report -f *.sub -f *.srt 127.0.0.1:5000
 The second example excludes all files `.sub` and `.srt` in the output
 
 Option for the command `mv`, `rm` and `report` to ignore directories: `--exclude-dirs=`  
-The directories must be relative to directory default of rtorrent (`directory.default` in rtorrent.rc)
+A name excludes every directory with that name, a relative path is relative to the scanned directories
+(such as `directory.default`), and an absolute path excludes that directory.
 
 ```sh
 rtorrent-cleaner report --exclude-dirs=movies 127.0.0.1:5000
 rtorrent-cleaner report -d movies -d series 127.0.0.1:5000
+rtorrent-cleaner report -d movies/old -d /data/downloads/keep 127.0.0.1:5000
 ```
 
-The second example excludes the `movies` and `series` directories
+The second example excludes the `movies` and `series` directories, the third one `movies/old` in the
+scanned directories and `/data/downloads/keep`
 
 Option for all the commands to choose the RPC protocol: `--rpc=auto|json|xml`  
 By default (`auto`), rtorrent-cleaner uses JSON-RPC when rtorrent supports it (rtorrent 0.15.2 and above),
