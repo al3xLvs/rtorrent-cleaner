@@ -2,12 +2,12 @@
 
 rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 
-[![stable](https://img.shields.io/packagist/v/magicalex/rtorrent-cleaner?color=green&style=flat-square)](https://packagist.org/packages/magicalex/rtorrent-cleaner)
-![GitHub All Releases](https://img.shields.io/github/downloads/magicalex/rtorrent-cleaner/total?style=flat-square)
+[![stable](https://img.shields.io/packagist/v/al3xlvs/rtorrent-cleaner?color=green&style=flat-square)](https://packagist.org/packages/al3xlvs/rtorrent-cleaner)
+![GitHub All Releases](https://img.shields.io/github/downloads/al3xLvs/rtorrent-cleaner/total?style=flat-square)
 
-[![](https://github.com/magicalex/rtorrent-cleaner/workflows/build/badge.svg)](https://github.com/Magicalex/rtorrent-cleaner/actions)
-[![](https://img.shields.io/docker/pulls/magicalex/rtorrent-cleaner)](https://hub.docker.com/r/magicalex/rtorrent-cleaner)
-[![](https://img.shields.io/docker/stars/magicalex/rtorrent-cleaner)](https://hub.docker.com/r/magicalex/rtorrent-cleaner)
+[![](https://github.com/al3xLvs/rtorrent-cleaner/workflows/build/badge.svg)](https://github.com/al3xLvs/rtorrent-cleaner/actions)
+[![](https://img.shields.io/docker/pulls/al3xlvs/rtorrent-cleaner)](https://hub.docker.com/r/al3xlvs/rtorrent-cleaner)
+[![](https://img.shields.io/docker/stars/al3xlvs/rtorrent-cleaner)](https://hub.docker.com/r/al3xlvs/rtorrent-cleaner)
 
 ## Requirements
 
@@ -20,7 +20,7 @@ rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 ### Install rtorrent-cleaner from phar file (recommended)
 
 The preferred method of installation is to use the rtorrent-cleaner PHAR which can be downloaded from the most recent  
-[Check GitHub Release](https://github.com/Magicalex/rtorrent-cleaner/releases).
+[Check GitHub Release](https://github.com/al3xLvs/rtorrent-cleaner/releases).
 
 ```sh
 sha256sum -c rtorrent-cleaner.phar.sha256
@@ -33,7 +33,7 @@ chmod +x rtorrent-cleaner.phar
 Install rtorrent-cleaner in global
 
 ```sh
-composer global require magicalex/rtorrent-cleaner
+composer global require al3xlvs/rtorrent-cleaner
 ```
 
 ### Install rtorrent-cleaner from DockerHub
@@ -43,10 +43,10 @@ composer global require magicalex/rtorrent-cleaner
 - docker [install docker](https://docs.docker.com/install)
 
 ```sh
-docker run -it --rm magicalex/rtorrent-cleaner:latest
+docker run -it --rm al3xlvs/rtorrent-cleaner:latest
 ```
 
-See the details [here](https://github.com/Magicalex/rtorrent-cleaner#usage-with-docker)
+See the details [here](https://github.com/al3xLvs/rtorrent-cleaner#usage-with-docker)
 
 ## Usage
 
@@ -188,7 +188,7 @@ Command for displaying help: `rtorrent-cleaner`
 docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner
+  al3xlvs/rtorrent-cleaner
 ```
 
 If you use your container with a network you can connect rtorrent-cleaner like this:  
@@ -199,7 +199,7 @@ docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner
+  al3xlvs/rtorrent-cleaner
 ```
 
 Command for making a report: `rtorrent-cleaner report rtorrent:5000`
@@ -209,7 +209,7 @@ docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner report rtorrent:5000
+  al3xlvs/rtorrent-cleaner report rtorrent:5000
 ```
 
 You can increase php memory limit if needed with PHP_MEMORY_LIMIT environment variable.  
@@ -221,7 +221,7 @@ docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner
+  al3xlvs/rtorrent-cleaner
 ```
 
 You can change the timezone with PHP_TIMEZONE environment variable.  
@@ -233,7 +233,7 @@ docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner
+  al3xlvs/rtorrent-cleaner
 ```
 
 You can create a script for run rtorrent-cleaner with Docker
@@ -245,7 +245,7 @@ docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
   --link <container_name>:rtorrent \
-  magicalex/rtorrent-cleaner $*
+  al3xlvs/rtorrent-cleaner $*
 ```
 
 Or if you use a socket with rtorrent `/run/php/.rtorrent.sock`.
@@ -256,7 +256,7 @@ Or if you use a socket with rtorrent `/run/php/.rtorrent.sock`.
 docker run -it --rm \
   -v </home/user/downloads>:</data/downloads> \
   -v /run/php:/run/php \
-  magicalex/rtorrent-cleaner $*
+  al3xlvs/rtorrent-cleaner $*
 ```
 
 ```sh
@@ -322,7 +322,7 @@ docker run -it --rm \
   -e PHP_TIMEZONE=Europe/Paris \
   -v /path/to/rutorrent/downloads:/downloads \
   -v /run/php:/run/php \
-  magicalex/rtorrent-cleaner $*
+  al3xlvs/rtorrent-cleaner $*
 ```
 
 After this step you can run rtorrent-cleaner
@@ -337,7 +337,7 @@ rtorrent-cleaner report /run/php/.rtorrent.sock
 The image is built for linux/386, amd64, arm/v6, arm/v7 and arm64.
 
 ```sh
-docker build -t magicalex/rtorrent-cleaner:latest https://github.com/Magicalex/rtorrent-cleaner.git
+docker build -t al3xlvs/rtorrent-cleaner:latest https://github.com/al3xLvs/rtorrent-cleaner.git
 ```
 
 ## Build Phar Archive (rtorrent-cleaner.phar)
@@ -346,7 +346,7 @@ To build the archive phar, php 8.4.1 and the `phar` extension are required.
 `composer build` downloads [Box](https://github.com/box-project/box) and checks its SHA-256.
 
 ```sh
-git clone https://github.com/Magicalex/rtorrent-cleaner.git
+git clone https://github.com/al3xLvs/rtorrent-cleaner.git
 cd rtorrent-cleaner
 composer install --no-dev
 composer build
@@ -373,4 +373,4 @@ composer cs-fix    # fixes the coding style
 
 ## License
 
-rtorrent-cleaner is released under the [MIT License](https://github.com/Magicalex/rtorrent-cleaner/blob/main/LICENSE).
+rtorrent-cleaner is released under the [MIT License](https://github.com/al3xLvs/rtorrent-cleaner/blob/main/LICENSE).

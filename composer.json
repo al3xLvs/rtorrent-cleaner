@@ -1,5 +1,5 @@
 {
-  "name": "magicalex/rtorrent-cleaner",
+  "name": "al3xlvs/rtorrent-cleaner",
   "type": "project",
   "description": "rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent",
   "keywords": [
@@ -14,8 +14,7 @@
   "license": "MIT",
   "authors": [
     {
-      "name": "magicalex",
-      "email": "magicalex@mondedie.fr"
+      "name": "al3xLvs"
     }
   ],
   "require": {

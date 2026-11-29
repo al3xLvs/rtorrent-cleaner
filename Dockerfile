@@ -14,7 +14,7 @@ FROM alpine:3.24
 
 LABEL org.opencontainers.image.title="rtorrent-cleaner" \
       org.opencontainers.image.description="rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent" \
-      org.opencontainers.image.source="https://github.com/Magicalex/rtorrent-cleaner" \
+      org.opencontainers.image.source="https://github.com/al3xLvs/rtorrent-cleaner" \
       org.opencontainers.image.licenses="MIT"
 
 ENV PHP_MEMORY_LIMIT=128M PHP_TIMEZONE=UTC

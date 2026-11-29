@@ -99,7 +99,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: magicalex/rtorrent-cleaner
+          images: al3xlvs/rtorrent-cleaner
           # latest follows main; a tag such as 1.0.0 also publishes 1.0.0 and 1.0.
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
