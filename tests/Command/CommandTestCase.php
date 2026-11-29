@@ -63,6 +63,28 @@ abstract class CommandTestCase extends TestCase
     }
 
     /**
+     * Parameters of each JSON-RPC call of $method received by the fake rtorrent, in order.
+     *
+     * @return list<list<mixed>>
+     */
+    protected function calledParameters(string $method): array
+    {
+        $parameters = [];
+
+        foreach ($this->rtorrent()->requests() as $request) {
+            $call = json_decode($request['body'], true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($call);
+
+            if (($call['method'] ?? null) === $method) {
+                self::assertIsArray($call['params'] ?? null);
+                $parameters[] = array_values($call['params']);
+            }
+        }
+
+        return $parameters;
+    }
+
+    /**
      * @param array<string, mixed> $input   arguments and options
      * @param list<string>         $answers answers to the questions, in order
      */

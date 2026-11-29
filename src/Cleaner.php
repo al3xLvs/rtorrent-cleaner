@@ -281,7 +281,7 @@ final class Cleaner
 
     private function loadTorrents(): void
     {
-        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']), 5, 'd.multicall2');
+        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'main', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']), 5, 'd.multicall2');
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {

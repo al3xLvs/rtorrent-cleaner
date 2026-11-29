@@ -57,6 +57,19 @@ final class ReportCommandTest extends CommandTestCase
         $this->assertStringContainsString('/nonexistent/volume/Elsewhere', $display);
     }
 
+    public function testListsTheTorrentsOfTheMainView(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $this->execute('report');
+
+        // "default" is the view of the ncurses interface, which rtorrent.rc may filter.
+        $parameters = $this->calledParameters('d.multicall2');
+        $this->assertCount(1, $parameters);
+        $this->assertSame('main', $parameters[0][1] ?? null);
+    }
+
     public function testDetectsTheProtocolUnlessRpcIsGiven(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
