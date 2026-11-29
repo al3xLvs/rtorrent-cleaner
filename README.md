@@ -23,6 +23,12 @@ rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 The preferred method of installation is to use the rtorrent-cleaner PHAR which can be downloaded from the most recent  
 [Check GitHub Release](https://github.com/Magicalex/rtorrent-cleaner/releases).
 
+```sh
+sha256sum -c rtorrent-cleaner.phar.sha256
+chmod +x rtorrent-cleaner.phar
+./rtorrent-cleaner.phar report /home/user/rpc.socket
+```
+
 ### Install rtorrent-cleaner from composer
 
 Install rtorrent-cleaner in global
@@ -329,19 +335,32 @@ rtorrent-cleaner report /run/php/.rtorrent.sock
 
 ## Build docker image
 
+The image is built for linux/386, amd64, arm/v6, arm/v7 and arm64.
+
 ```sh
 docker build -t magicalex/rtorrent-cleaner:latest https://github.com/Magicalex/rtorrent-cleaner.git
 ```
 
 ## Build Phar Archive (rtorrent-cleaner.phar)
 
-To build the archive phar, php 7.2 and `php-phar` extension is required.
+To build the archive phar, php 8.4.1 and the `phar` extension are required.
+`composer build` downloads [Box](https://github.com/box-project/box) and checks its SHA-256.
 
 ```sh
 git clone https://github.com/Magicalex/rtorrent-cleaner.git
 cd rtorrent-cleaner
+composer install --no-dev
 composer build
 ```
+
+## Release
+
+1. Set the version in `src/Console/Application.php` (`Application::VERSION`) and commit it.
+2. Push a tag with the same version, for example `1.0.0`.
+
+GitHub Actions then publishes the GitHub release with `rtorrent-cleaner.phar` and its SHA-256, and the
+Docker images `1.0.0` and `1.0` (`latest` follows master). The release fails if the tag is not the version
+of the application.
 
 ## Development
 
