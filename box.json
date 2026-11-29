@@ -1,26 +1,8 @@
 {
+  "output": "rtorrent-cleaner.phar",
   "compactors": [
     "KevinGH\\Box\\Compactor\\Json",
     "KevinGH\\Box\\Compactor\\Php"
-  ],
-  "finder": [
-    {
-      "in": "vendor",
-      "exclude": [
-        "Tests",
-        "tests",
-        "Test",
-        "test"
-      ],
-      "name": "*.php"
-    },
-    {
-      "in": "src",
-      "name": "*.php"
-    }
-  ],
-  "files": [
-    "vendor/composer/installed.json"
   ],
   "banner": [
     "rtorrent-cleaner phar archive",
@@ -29,8 +11,5 @@
     "",
     "For the full copyright and license information, please view the LICENSE",
     "file that was distributed with the source code."
-  ],
-  "algorithm": "SHA512",
-  "compression": "GZ",
-  "output": "rtorrent-cleaner.phar"
+  ]
 }

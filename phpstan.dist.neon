@@ -4,3 +4,4 @@ parameters:
         - bin/rtorrent-cleaner
         - src
         - tests
+        - tools
