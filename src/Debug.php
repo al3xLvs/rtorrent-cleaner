@@ -15,6 +15,10 @@ class Debug
         $this->rtorrent = $rtorrent;
     }
 
+    /**
+     * Only getters: d.resume, d.save_full_session and d.save_resume were listed here, and
+     * running debug resumed a stopped torrent and rewrote its session files.
+     */
     public function getTorrentInfo()
     {
         return [
@@ -82,9 +86,6 @@ class Debug
             'd.priority'                  => $this->call('d.priority'),
             'd.priority_str'              => $this->call('d.priority_str'),
             'd.ratio'                     => $this->call('d.ratio'),
-            'd.resume'                    => $this->call('d.resume'),
-            'd.save_full_session'         => $this->call('d.save_full_session'),
-            'd.save_resume'               => $this->call('d.save_resume'),
             'd.size_bytes'                => $this->call('d.size_bytes'),
             'd.size_chunks'               => $this->call('d.size_chunks'),
             'd.size_files'                => $this->call('d.size_files'),
@@ -144,6 +145,9 @@ class Debug
             'f.range_second=',
             'f.size_chunks='
         ]);
+
+        // A magnet link has no file until its metadata is downloaded.
+        $filesInfos = [];
 
         foreach ($files as $file) {
             $filesInfos[] = [
