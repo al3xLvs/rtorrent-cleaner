@@ -207,38 +207,38 @@ and to connect to its socket, run it as the user of rtorrent with `--user`: for 
 The working directory of the container cannot be written and disappears with it: give `--log` a path
 in a volume, such as `-v /var/log/rtorrent-cleaner:/log` and `--log=/log/rtorrent-cleaner.log`.
 
-Info: change `<container_name>` by the name of your container of rtorrent  
+### Security of the SCGI port
+
+SCGI has no authentication: whoever reaches the SCGI port of rtorrent can make it run commands. Prefer a
+socket (`network.scgi.open_local`) shared through a volume. With a port (`network.scgi.open_port`), listen
+on `127.0.0.1` or on a Docker network that only rtorrent and rtorrent-cleaner use, and never publish it
+with `-p`.
+
+### Run rtorrent-cleaner
+
 Info: change `</home/user/downloads>` by your downloads folder  
-Info: change `</data/downloads>` by `directory.default` of rtorrent. See your file rtorrent.rc
+Info: change `</data/downloads>` by the downloads folder as rtorrent sees it (`directory.default` in rtorrent.rc): rtorrent-cleaner must see the files at the same paths  
+Info: change `<uid>:<gid>` by the user of rtorrent (see [User](#user))
 
-Command for displaying help: `rtorrent-cleaner`
+With a socket (`network.scgi.open_local = /run/rtorrent/rpc.socket` in rtorrent.rc), in the volume `/run/rtorrent`:
 
 ```sh
 docker run -it --rm \
+  --user <uid>:<gid> \
   -v </home/user/downloads>:</data/downloads> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner
+  -v /run/rtorrent:/run/rtorrent \
+  al3xlvs/rtorrent-cleaner report /run/rtorrent/rpc.socket
 ```
 
-If you use your container with a network you can connect rtorrent-cleaner like this:  
-Info: change `<network_name>` by your network (you can list all the docker networks `docker network ls`)
+With a port, on the Docker network of the container of rtorrent:  
+Info: change `<network_name>` by this network (`docker network ls`) and `<container_name>` by the name of the container of rtorrent
 
 ```sh
 docker run -it --rm \
+  --user <uid>:<gid> \
   -v </home/user/downloads>:</data/downloads> \
   --network <network_name> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner
-```
-
-Command for making a report: `rtorrent-cleaner report rtorrent:5000`
-
-```sh
-docker run -it --rm \
-  -v </home/user/downloads>:</data/downloads> \
-  --network <network_name> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner report rtorrent:5000
+  al3xlvs/rtorrent-cleaner report <container_name>:5000
 ```
 
 You can increase php memory limit if needed with PHP_MEMORY_LIMIT environment variable.  
@@ -247,10 +247,10 @@ By default, the memory limit is 128M.
 ```sh
 docker run -it --rm \
   -e PHP_MEMORY_LIMIT=256M \
+  --user <uid>:<gid> \
   -v </home/user/downloads>:</data/downloads> \
-  --network <network_name> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner
+  -v /run/rtorrent:/run/rtorrent \
+  al3xlvs/rtorrent-cleaner report /run/rtorrent/rpc.socket
 ```
 
 You can change the timezone with PHP_TIMEZONE environment variable.  
@@ -259,106 +259,69 @@ By default, the timezone is UTC.
 ```sh
 docker run -it --rm \
   -e PHP_TIMEZONE=Europe/Paris \
+  --user <uid>:<gid> \
   -v </home/user/downloads>:</data/downloads> \
-  --network <network_name> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner
+  -v /run/rtorrent:/run/rtorrent \
+  al3xlvs/rtorrent-cleaner report /run/rtorrent/rpc.socket
 ```
 
-You can create a script for run rtorrent-cleaner with Docker
+You can create a script `/usr/local/bin/rtorrent-cleaner` to run rtorrent-cleaner with Docker
 
 ```sh
 #!/usr/bin/env sh
 
-docker run -it --rm \
+exec docker run -it --rm \
+  --user <uid>:<gid> \
   -v </home/user/downloads>:</data/downloads> \
-  --network <network_name> \
-  --link <container_name>:rtorrent \
-  al3xlvs/rtorrent-cleaner $*
-```
-
-Or if you use a socket with rtorrent `/run/php/.rtorrent.sock`.
-
-```sh
-#!/usr/bin/env sh
-
-docker run -it --rm \
-  -v </home/user/downloads>:</data/downloads> \
-  -v /run/php:/run/php \
-  al3xlvs/rtorrent-cleaner $*
+  -v /run/rtorrent:/run/rtorrent \
+  al3xlvs/rtorrent-cleaner "$@"
 ```
 
 ```sh
 chmod +x /usr/local/bin/rtorrent-cleaner
 ```
 
-Usage:
+Usage (`mv` needs a folder that rtorrent-cleaner sees too, such as one in the downloads folder):
 
 ```
-rtorrent-cleaner report rtorrent:5000
-rtorrent-cleaner rm rtorrent:5000
-rtorrent-cleaner torrents rtorrent:5000
-rtorrent-cleaner mv rtorrent:5000 /home/user/old
+rtorrent-cleaner report /run/rtorrent/rpc.socket
+rtorrent-cleaner rm /run/rtorrent/rpc.socket
+rtorrent-cleaner torrents /run/rtorrent/rpc.socket
+rtorrent-cleaner mv /run/rtorrent/rpc.socket </data/downloads>/old
 ```
 
-Or with a socket
+### Example with Docker Compose
 
-```
-rtorrent-cleaner report /run/php/.rtorrent.sock
-rtorrent-cleaner rm /run/php/.rtorrent.sock
-rtorrent-cleaner torrents /run/php/.rtorrent.sock
-rtorrent-cleaner mv /run/php/.rtorrent.sock /home/user/old
-```
-
-### Example with the docker image [linuxserver/rutorrent](https://hub.docker.com/r/linuxserver/rutorrent)
-
-Configure your `docker-compose.yml`
+rtorrent and rtorrent-cleaner share the socket and see the downloads at the same path, as the same user:
 
 ```yml
-version: "3"
-
 services:
-  rutorrent:
-    image: linuxserver/rutorrent:latest
-    container_name: rutorrent
-    environment:
-      - PUID=1000
-      - PGID=1000
+  rtorrent:
+    image: <image of rtorrent>
+    user: 1000:1000
     volumes:
-      - /path/to/rutorrent/config:/config
-      - /path/to/rutorrent/downloads:/downloads
-      - /run/php:/run/php
-    ports:
-      - 80:80
-      - 51413:51413
-      - 6881:6881/udp
-    restart: unless-stopped
+      - /path/to/downloads:/data/downloads
+      - rtorrent-socket:/run/rtorrent
+    # rtorrent.rc: network.scgi.open_local = /run/rtorrent/rpc.socket
+
+  rtorrent-cleaner:
+    image: al3xlvs/rtorrent-cleaner
+    # Only run on demand, never started by "docker compose up".
+    profiles: [tools]
+    user: 1000:1000
+    volumes:
+      - /path/to/downloads:/data/downloads
+      - rtorrent-socket:/run/rtorrent
+
+volumes:
+  rtorrent-socket:
 ```
 
-Run linuxserver/rutorrent
+Start rtorrent, then run rtorrent-cleaner when needed
 
 ```sh
-docker-compose up -d
-```
-
-Create your rtorrent-cleaner script in `/usr/local/bin` folder
-
-```sh
-#!/usr/bin/env sh
-
-docker run -it --rm \
-  -e PHP_MEMORY_LIMIT=128M \
-  -e PHP_TIMEZONE=Europe/Paris \
-  -v /path/to/rutorrent/downloads:/downloads \
-  -v /run/php:/run/php \
-  al3xlvs/rtorrent-cleaner $*
-```
-
-After this step you can run rtorrent-cleaner
-
-```sh
-chmod +x /usr/local/bin/rtorrent-cleaner
-rtorrent-cleaner report /run/php/.rtorrent.sock
+docker compose up -d
+docker compose run --rm rtorrent-cleaner report /run/rtorrent/rpc.socket
 ```
 
 ## Build docker image
