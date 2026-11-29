@@ -13,7 +13,7 @@ rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 ## Requirements
 
 - php 8.4.1 and above (Debian 13, Alpine with the `php84` packages; on older systems such as Debian 12, use the Docker image)
-- php extensions: `dom` and `json` (Debian/Ubuntu: `php-cli` and `php-xml`, Alpine: `php84` and `php84-dom`)
+- php extensions: `dom`, `iconv` and `json` (Debian/Ubuntu: `php-cli` and `php-xml`, Alpine: `php84`, `php84-dom` and `php84-iconv`)
 - rtorrent with SCGI enabled (`network.scgi.open_port` or `network.scgi.open_local`)
 
 ## Installation
