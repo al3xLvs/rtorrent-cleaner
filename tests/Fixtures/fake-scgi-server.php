@@ -9,6 +9,9 @@
  * each request in <work dir>/requests.jsonl before answering. A response is either a raw
  * SCGI response (base64), "close" to close the connection without answering, or "hang"
  * to keep it open without answering while the next connections are served.
+ *
+ * When responses.json is {"routes": {...}}, it behaves as a JSON-RPC rtorrent instead and
+ * answers every connection: the result of "<method> <target>" or "<method>", else an error.
  */
 
 [, $dir, $listen] = $argv;
@@ -69,6 +72,23 @@ function readRequest($connection): array
 
 $responses = json_decode(file_get_contents($dir.'/responses.json'), true);
 $hanging = [];
+
+if (isset($responses['routes'])) {
+    while ($connection = @stream_socket_accept($server, 60)) {
+        $request = readRequest($connection);
+        file_put_contents($dir.'/requests.jsonl', json_encode($request)."\n", FILE_APPEND);
+        $call = json_decode(base64_decode($request['body']), true);
+        $target = $call['params'][0] ?? '';
+        $route = array_key_exists($call['method'].' '.$target, $responses['routes']) ? $call['method'].' '.$target : $call['method'];
+        $body = json_encode(array_key_exists($route, $responses['routes'])
+            ? ['jsonrpc' => '2.0', 'id' => $call['id'], 'result' => $responses['routes'][$route]]
+            : ['jsonrpc' => '2.0', 'id' => $call['id'], 'error' => ['code' => -32601, 'message' => 'method not found: '.$call['method']]]);
+        fwrite($connection, "Status: 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body);
+        fclose($connection);
+    }
+
+    exit;
+}
 
 foreach ($responses as $response) {
     $connection = @stream_socket_accept($server, 10);

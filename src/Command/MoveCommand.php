@@ -77,6 +77,7 @@ class MoveCommand extends Command
             $output
         );
 
+        $cleaner->assertTorrentsLoaded();
         $filesNotTracked = $cleaner->getFilesNotTracked();
         $nbFileNotTracked = count($filesNotTracked);
         $helper = $this->getHelper('question');

@@ -25,11 +25,24 @@ final class FakeScgiServer
      */
     public static function start(array $responses, bool $unixSocket = false): self
     {
+        $encoded = array_map(fn (string $response) => in_array($response, [self::CLOSE, self::HANG], true) ? $response : base64_encode($response), $responses);
+
+        return self::launch($encoded, $unixSocket);
+    }
+
+    /**
+     * JSON-RPC rtorrent answering by method: ["d.multicall2" => [...], "f.multicall <hash>" => [...]].
+     */
+    public static function rtorrent(array $routes): self
+    {
+        return self::launch(['routes' => $routes], false);
+    }
+
+    private static function launch(array $responses, bool $unixSocket): self
+    {
         $dir = sys_get_temp_dir().'/rtc-'.bin2hex(random_bytes(4));
         mkdir($dir);
-
-        $encoded = array_map(fn (string $response) => in_array($response, [self::CLOSE, self::HANG], true) ? $response : base64_encode($response), $responses);
-        file_put_contents($dir.'/responses.json', json_encode($encoded));
+        file_put_contents($dir.'/responses.json', json_encode($responses));
 
         $process = proc_open(
             [PHP_BINARY, __DIR__.'/Fixtures/fake-scgi-server.php', $dir, $unixSocket ? $dir.'/rpc.socket' : 'tcp'],
@@ -49,6 +62,14 @@ final class FakeScgiServer
         $server->pipes = $pipes;
 
         return $server;
+    }
+
+    /**
+     * The address as given on the command line: "host:port" or the socket path.
+     */
+    public function scgiArgument(): string
+    {
+        return preg_replace('#^(tcp|unix)://#', '', $this->address);
     }
 
     /**

@@ -62,6 +62,11 @@ class ReportCommand extends Command
         );
 
         $console->writeln('');
+
+        if ($cleaner->getnumTorrents() === 0) {
+            $console->writeln(['> <fg=yellow>rtorrent has no torrent: every file is listed as not tracked.</>', '']);
+        }
+
         $filesNotTracked = $cleaner->getFilesNotTracked();
         $nbFileNotTracked = count($filesNotTracked);
 

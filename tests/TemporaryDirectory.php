@@ -16,7 +16,7 @@ trait TemporaryDirectory
      *
      * @return string canonical path of the temporary directory
      */
-    private function createTree(array $files): string
+    protected function createTree(array $files): string
     {
         if ($this->temporaryDirectory === null) {
             $directory = sys_get_temp_dir().'/rtc-test-'.bin2hex(random_bytes(4));

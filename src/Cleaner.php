@@ -276,6 +276,16 @@ class Cleaner
         return disk_free_space($this->directories[0]);
     }
 
+    /**
+     * Without any torrent, every file looks unnecessary: rtorrent may have lost its session.
+     */
+    public function assertTorrentsLoaded()
+    {
+        if ($this->numTorrents === 0) {
+            throw new \RuntimeException('rtorrent has no torrent, so every file would look unnecessary: nothing is deleted nor moved. Check that rtorrent loaded its session.');
+        }
+    }
+
     public function getnumTorrents()
     {
         return $this->numTorrents;
