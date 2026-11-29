@@ -75,6 +75,22 @@ final class MoveCommandTest extends CommandTestCase
         $this->assertSame(1, $tester->getStatusCode());
     }
 
+    public function testRefusesToMoveTheFilesOfAHomeDirectory(): void
+    {
+        $root = $this->createTree(['home/user/ubuntu.iso' => 'iso', 'home/user/.profile' => 'profile', 'home/user/notes.txt' => 'notes', 'old/.keep' => '']);
+        $this->startRtorrent([['AAA', 'ubuntu.iso', $root.'/home/user', [['ubuntu.iso', 3]]]]);
+
+        try {
+            $this->execute('mv', ['folder' => $root.'/old', '--assume-yes' => true]);
+            $this->fail('mv must refuse to clean a home directory.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('"'.$root.'/home/user" (it holds .profile)', $e->getMessage());
+        }
+
+        $this->assertFileExists($root.'/home/user/notes.txt');
+        $this->assertFileDoesNotExist($root.'/old/notes.txt');
+    }
+
     public function testRefusesToMoveAnythingWhenRtorrentHasNoTorrent(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'old/.keep' => '']);

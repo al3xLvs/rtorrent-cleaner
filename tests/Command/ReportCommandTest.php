@@ -17,6 +17,20 @@ final class ReportCommandTest extends CommandTestCase
         $this->assertStringContainsString($root.'/downloads/movie.mkv', $display);
     }
 
+    public function testWarnsAboutADirectoryThatIsNotDedicatedToRtorrent(): void
+    {
+        $root = $this->createTree(['home/user/ubuntu.iso' => 'iso', 'home/user/.zshrc' => 'rc', 'home/user/notes.txt' => 'notes']);
+        $home = $root.'/home/user';
+        $this->startRtorrent([['AAA', 'ubuntu.iso', $home, [['ubuntu.iso', 3]]]]);
+
+        $display = $this->execute('report')->getDisplay();
+
+        $this->assertStringContainsString('> scanned: '.$home, $display);
+        $this->assertStringContainsString($home.' does not look dedicated to rtorrent (it holds .zshrc)', $display);
+        $this->assertStringContainsString($home.'/notes.txt', $display, 'report still lists the files');
+        $this->assertStringNotContainsString('does not look dedicated', $this->execute('report', ['--allow-dir' => [$home]])->getDisplay());
+    }
+
     public function testDetectsTheProtocolUnlessRpcIsGiven(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);

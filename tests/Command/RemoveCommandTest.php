@@ -16,6 +16,35 @@ final class RemoveCommandTest extends CommandTestCase
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertFileExists($root.'/downloads/movie.mkv');
         $this->assertFileDoesNotExist($root.'/downloads/orphan.txt');
+        $this->assertStringContainsString('> scanned: '.$root.'/downloads', $tester->getDisplay());
+    }
+
+    public function testRefusesToCleanAHomeDirectoryUnlessItIsAllowed(): void
+    {
+        $root = $this->createTree([
+            'home/user/ubuntu.iso'            => 'iso',
+            'home/user/.ssh/id_ed25519'       => 'private key',
+            'home/user/.bashrc'               => 'rc',
+            'home/user/Documents/invoice.pdf' => 'invoice'
+        ]);
+        $home = $root.'/home/user';
+        $this->startRtorrent([['AAA', 'ubuntu.iso', $home, [['ubuntu.iso', 3]]]]);
+
+        try {
+            $this->execute('rm', ['--assume-yes' => true]);
+            $this->fail('rm must refuse to clean a home directory.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('"'.$home.'" (it holds .ssh)', $e->getMessage());
+        }
+
+        $this->assertFileExists($home.'/.ssh/id_ed25519');
+        $this->assertFileExists($home.'/Documents/invoice.pdf');
+
+        $tester = $this->execute('rm', ['--assume-yes' => true, '--allow-dir' => [$home]]);
+
+        $this->assertSame(0, $tester->getStatusCode());
+        $this->assertFileDoesNotExist($home.'/Documents/invoice.pdf');
+        $this->assertFileExists($home.'/ubuntu.iso');
     }
 
     public function testReportsAFileThatCannotBeDeletedAndCarriesOn(): void

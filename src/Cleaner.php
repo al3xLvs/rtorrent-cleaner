@@ -49,19 +49,25 @@ final class Cleaner
     /** @var list<string> */
     private array $emptyDirectories = [];
 
+    /** @var array<string, string> scanned directories that do not look dedicated to rtorrent => reason */
+    private array $undedicatedDirectories = [];
+
     /**
      * @param list<string> $excludeFiles       patterns of the file names left out of the scan
      * @param list<string> $excludeDirectories directories left out of the scan, relative to the scanned directories
      * @param list<string> $protectedPaths     directories never scanned, in addition to the session directory of rtorrent
+     * @param list<string> $allowedDirectories scanned directories that may be cleaned although they do not look dedicated to rtorrent
      */
     public function __construct(
         private readonly Rtorrent $rtorrent,
         private readonly array $excludeFiles,
         private readonly array $excludeDirectories,
         private readonly OutputInterface $output,
-        array $protectedPaths = []
+        array $protectedPaths = [],
+        array $allowedDirectories = []
     ) {
         $this->loadTorrents();
+        $this->checkDirectories($allowedDirectories);
         $this->protect($protectedPaths);
         $this->scanDisk();
     }
@@ -74,6 +80,42 @@ final class Cleaner
         if ($this->numTorrents === 0) {
             throw new \RuntimeException('rtorrent has no torrent, so every file would look unnecessary: nothing is deleted nor moved. Check that rtorrent loaded its session.');
         }
+    }
+
+    /**
+     * Every file that no torrent tracks looks unnecessary: never clean a directory that may hold
+     * other files, such as a home directory, unless it was allowed.
+     */
+    public function assertDirectoriesDedicated(): void
+    {
+        if ($this->undedicatedDirectories === []) {
+            return;
+        }
+
+        $directories = $options = [];
+
+        foreach ($this->undedicatedDirectories as $directory => $reason) {
+            $directories[] = '"'.$directory.'" ('.$reason.')';
+            $options[] = '--allow-dir='.escapeshellarg($directory);
+        }
+
+        throw new \RuntimeException('These scanned directories do not look dedicated to rtorrent: '.implode(', ', $directories).'. Nothing is deleted nor moved: every file that no torrent tracks would be. If they only hold data of rtorrent, allow them with '.implode(' ', $options).'.');
+    }
+
+    /**
+     * @return non-empty-list<string> canonical directories scanned for unnecessary files
+     */
+    public function getScannedDirectories(): array
+    {
+        return $this->directories;
+    }
+
+    /**
+     * @return array<string, string> scanned directories that do not look dedicated to rtorrent => reason
+     */
+    public function getUndedicatedDirectories(): array
+    {
+        return $this->undedicatedDirectories;
     }
 
     public function getNumTorrents(): int
@@ -188,6 +230,8 @@ final class Cleaner
      */
     public function removeDirectory(string $path): void
     {
+        $this->assertDirectoriesDedicated();
+
         if (!in_array($path, $this->emptyDirectories, true) || !$this->isEmptyDirectory($path)) {
             throw new \RuntimeException('"'.$path.'" is not an empty directory of this scan.');
         }
@@ -262,6 +306,23 @@ final class Cleaner
         $this->directories = self::scanRoots($directories);
         $progressBar->setMessage('<fg=green>completed successfully!</>', 'status');
         $progressBar->finish();
+    }
+
+    /**
+     * @param list<string> $allowedDirectories
+     */
+    private function checkDirectories(array $allowedDirectories): void
+    {
+        $allowed = array_map(fn (string $directory): string|false => realpath($directory), $allowedDirectories);
+        $home = getenv('HOME');
+
+        foreach ($this->directories as $directory) {
+            $reason = in_array($directory, $allowed, true) ? null : DirectoryGuard::reason($directory, is_string($home) && $home !== '' ? $home : null);
+
+            if ($reason !== null) {
+                $this->undedicatedDirectories[$directory] = $reason;
+            }
+        }
     }
 
     /**
@@ -383,6 +444,7 @@ final class Cleaner
     private function assertUnnecessary(string $path): void
     {
         $this->assertTorrentsLoaded();
+        $this->assertDirectoriesDedicated();
 
         if (!isset($this->untrackedPaths[$path])) {
             throw new \RuntimeException('"'.$path.'" is not a file found unnecessary by this scan.');

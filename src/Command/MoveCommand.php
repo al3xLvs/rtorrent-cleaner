@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rtcleaner\Command;
 
 use Rtcleaner\Cleaner;
+use Rtcleaner\Console\Input\AllowedDirectories;
 use Rtcleaner\Console\Input\Connection;
 use Rtcleaner\Console\Input\Exclusions;
 use Rtcleaner\Helpers;
@@ -34,6 +35,7 @@ final class MoveCommand
         #[MapInput] Connection $connection,
         #[Argument('Set a folder to move unnecessary files')] string $folder,
         #[MapInput] Exclusions $exclusions,
+        #[MapInput] AllowedDirectories $allowedDirectories,
         #[Option('Log output console in a file', shortcut: 'l')] bool|string $log = false,
         #[Option('Move all the files without confirmation', shortcut: 'y')] bool $assumeYes = false
     ): int {
@@ -48,8 +50,10 @@ final class MoveCommand
         }
 
         // Files already moved there are not listed again.
-        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output, [$directory]);
+        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output, [$directory], $allowedDirectories->allowDir);
+        $console->writeln(['', ...Helpers::scannedDirectories($cleaner)]);
         $cleaner->assertTorrentsLoaded();
+        $cleaner->assertDirectoriesDedicated();
 
         $failures = 0;
         $helper = new QuestionHelper();

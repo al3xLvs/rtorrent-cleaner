@@ -155,6 +155,13 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
 
 ### Safety
 
+- The download directories must only hold data of rtorrent: every file that no torrent tracks looks
+  unnecessary. Each command prints the directories it scans (`> scanned: ...`).
+- `rm` and `mv` refuse to clean a scanned directory that does not look dedicated to rtorrent: a home
+  directory (rtorrent downloads into the directory it was started from when `directory.default` is not
+  set), a system directory such as `/srv` or `/mnt`, or a directory holding `.ssh`, `.bashrc`, `.config`...
+  `report` warns about it. If such a directory only holds data of rtorrent, allow it with
+  `--allow-dir=/path/to/it` (repeatable). `/` is always refused.
 - A file is tracked when rtorrent reaches it, whatever the spelling of its path in rtorrent
   (`//`, `./`, symbolic links) or through a hard link.
 - Relative paths of rtorrent.rc (`directory.default` is `./` by default) are resolved against

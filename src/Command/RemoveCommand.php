@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rtcleaner\Command;
 
 use Rtcleaner\Cleaner;
+use Rtcleaner\Console\Input\AllowedDirectories;
 use Rtcleaner\Console\Input\Connection;
 use Rtcleaner\Console\Input\Exclusions;
 use Rtcleaner\Helpers;
@@ -32,6 +33,7 @@ final class RemoveCommand
         OutputInterface $output,
         #[MapInput] Connection $connection,
         #[MapInput] Exclusions $exclusions,
+        #[MapInput] AllowedDirectories $allowedDirectories,
         #[Option('Log output console in a file', shortcut: 'l')] bool|string $log = false,
         #[Option('Delete all the files without confirmation', shortcut: 'y')] bool $assumeYes = false
     ): int {
@@ -39,8 +41,10 @@ final class RemoveCommand
         $console = new Output($output, $log);
         Helpers::title('rtorrent-cleaner - rm', $console);
 
-        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output);
+        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output, allowedDirectories: $allowedDirectories->allowDir);
+        $console->writeln(['', ...Helpers::scannedDirectories($cleaner)]);
         $cleaner->assertTorrentsLoaded();
+        $cleaner->assertDirectoriesDedicated();
 
         $quit = false;
         $failures = 0;

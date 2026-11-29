@@ -267,6 +267,51 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testRefusesToCleanADirectoryThatIsNotDedicatedToRtorrent(): void
+    {
+        $root = $this->createTree([
+            'home/user/ubuntu.iso'      => 'iso',
+            'home/user/.ssh/id_ed25519' => 'private key',
+            'home/user/notes.txt'       => 'notes'
+        ]);
+        mkdir($root.'/home/user/empty');
+        $cleaner = $this->cleaner([['AAA', 'ubuntu.iso', $root.'/home/user', [['ubuntu.iso', 3]]]]);
+        $cleaner->getEmptyDirectories();
+
+        $this->assertSame([$root.'/home/user' => 'it holds .ssh'], $cleaner->getUndedicatedDirectories());
+
+        $actions = [
+            fn () => $cleaner->removeFile($root.'/home/user/notes.txt'),
+            fn () => $cleaner->moveFile($root.'/home/user/notes.txt', $root),
+            fn () => $cleaner->removeDirectory($root.'/home/user/empty')
+        ];
+
+        foreach ($actions as $action) {
+            try {
+                $action();
+                $this->fail('A directory that is not dedicated to rtorrent must not be cleaned.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('"'.$root.'/home/user" (it holds .ssh)', $e->getMessage());
+                $this->assertStringContainsString("--allow-dir='".$root."/home/user'", $e->getMessage());
+            }
+        }
+
+        $this->assertFileExists($root.'/home/user/notes.txt');
+        $this->assertDirectoryExists($root.'/home/user/empty');
+    }
+
+    public function testCleansADirectoryThatIsAllowed(): void
+    {
+        $root = $this->createTree(['home/user/ubuntu.iso' => 'iso', 'home/user/.bashrc' => 'rc', 'home/user/notes.txt' => 'notes']);
+        $rtorrent = $this->rtorrent([['AAA', 'ubuntu.iso', $root.'/home/user', [['ubuntu.iso', 3]]]]);
+        $cleaner = new Cleaner($rtorrent, [], [], new BufferedOutput(), [], [$root.'/home/./user']);
+
+        $this->assertSame([], $cleaner->getUndedicatedDirectories());
+
+        $cleaner->removeFile($root.'/home/user/notes.txt');
+        $this->assertFileDoesNotExist($root.'/home/user/notes.txt');
+    }
+
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
      * @param array<string, string>                                         $globals  results of the global commands

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rtcleaner\Command;
 
 use Rtcleaner\Cleaner;
+use Rtcleaner\Console\Input\AllowedDirectories;
 use Rtcleaner\Console\Input\Connection;
 use Rtcleaner\Console\Input\Exclusions;
 use Rtcleaner\Helpers;
@@ -29,15 +30,16 @@ final class ReportCommand
         OutputInterface $output,
         #[MapInput] Connection $connection,
         #[MapInput] Exclusions $exclusions,
+        #[MapInput] AllowedDirectories $allowedDirectories,
         #[Option('Log output console in a file', shortcut: 'l')] bool|string $log = false
     ): int {
         $time = (new Stopwatch())->start('report');
         $console = new Output($output, $log);
         Helpers::title('rtorrent-cleaner - report', $console);
 
-        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output);
+        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output, allowedDirectories: $allowedDirectories->allowDir);
 
-        $console->writeln('');
+        $console->writeln(['', ...Helpers::scannedDirectories($cleaner), '']);
 
         if ($cleaner->getNumTorrents() === 0) {
             $console->writeln(['> <fg=yellow>rtorrent has no torrent: every file is listed as not tracked.</>', '']);

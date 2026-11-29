@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rtcleaner;
 
 use Rtcleaner\Log\Output;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\StopwatchEvent;
 
@@ -75,6 +76,26 @@ final class Helpers
         $dashes = str_repeat('─', mb_strlen($text, 'UTF-8') + 2);
 
         $output->writeln(['┌'.$dashes.'┐', '│ '.$title.' │', '└'.$dashes.'┘']);
+    }
+
+    /**
+     * The directories scanned by $cleaner, and those that do not look dedicated to rtorrent.
+     *
+     * @return list<string>
+     */
+    public static function scannedDirectories(Cleaner $cleaner): array
+    {
+        $lines = [];
+
+        foreach ($cleaner->getScannedDirectories() as $directory) {
+            $lines[] = '> scanned: '.OutputFormatter::escape(self::printable($directory));
+        }
+
+        foreach ($cleaner->getUndedicatedDirectories() as $directory => $reason) {
+            $lines[] = '> <fg=yellow>'.OutputFormatter::escape(self::printable($directory)).' does not look dedicated to rtorrent ('.$reason.'): rm and mv refuse to clean it without --allow-dir.</>';
+        }
+
+        return $lines;
     }
 
     /**
