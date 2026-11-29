@@ -14,6 +14,11 @@ final class Paths
         return str_starts_with($path, '/');
     }
 
+    public static function isUtf8(string $path): bool
+    {
+        return preg_match('//u', $path) === 1;
+    }
+
     public static function join(string $directory, string $path): string
     {
         return rtrim($directory, '/').'/'.$path;

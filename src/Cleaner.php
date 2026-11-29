@@ -22,6 +22,7 @@ class Cleaner
     protected $trackedPaths = [];
     protected $trackedInodes = [];
     protected $untrackedFileData;
+    protected $skippedFileData;
 
     /**
      * @param array $protectedPaths directories never scanned, in addition to the session directory of rtorrent
@@ -138,6 +139,7 @@ class Cleaner
         }
 
         $this->untrackedFileData = [];
+        $this->skippedFileData = [];
 
         foreach ($this->finder()->files() as $file) {
             $identity = self::identify($file->getPathname());
@@ -148,13 +150,22 @@ class Cleaner
                 continue;
             }
 
-            $this->untrackedFileData[] = [
+            $entry = [
                 'absolute_path' => $file->getPathname(),
                 'size'          => $file->getSize()
             ];
+
+            // rtorrent cannot report a name that is not valid UTF-8 as is: xmlrpc-c alters it
+            // ("caf?.txt", "caf%E9.txt"), so the file of a torrent would look unnecessary.
+            if (Paths::isUtf8($entry['absolute_path'])) {
+                $this->untrackedFileData[] = $entry;
+            } else {
+                $this->skippedFileData[] = $entry;
+            }
         }
 
         usort($this->untrackedFileData, fn ($a, $b) => strcmp($a['absolute_path'], $b['absolute_path']));
+        usort($this->skippedFileData, fn ($a, $b) => strcmp($a['absolute_path'], $b['absolute_path']));
 
         return $this;
     }
@@ -278,6 +289,14 @@ class Cleaner
     public function getFilesNotTracked()
     {
         return $this->untrackedFileData;
+    }
+
+    /**
+     * Files not tracked by rtorrent but never deleted nor moved: their name is not valid UTF-8.
+     */
+    public function getSkippedFiles()
+    {
+        return $this->skippedFileData;
     }
 
     public function getEmptyDirectory()

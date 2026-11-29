@@ -17,6 +17,12 @@ final class PathsTest extends TestCase
         $this->assertFalse(Paths::isAbsolute(''));
     }
 
+    public function testTellsValidUtf8(): void
+    {
+        $this->assertTrue(Paths::isUtf8('/data/été ✓.mkv'));
+        $this->assertFalse(Paths::isUtf8('/data/caf'."\xE9".'.txt'));
+    }
+
     public function testJoinsPaths(): void
     {
         $this->assertSame('/data/downloads/a.mkv', Paths::join('/data/downloads', 'a.mkv'));

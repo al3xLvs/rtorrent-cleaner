@@ -151,6 +151,22 @@ final class CleanerTest extends TestCase
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
     }
 
+    public function testIgnoresTheFilesWhoseNameIsNotValidUtf8(): void
+    {
+        $root = $this->createTree(['downloads/orphan.txt' => 'orphan']);
+
+        if (@file_put_contents($root.'/downloads/caf'."\xE9".'.txt', 'latin1') === false) {
+            $this->markTestSkipped('This filesystem only accepts UTF-8 file names.');
+        }
+
+        // xmlrpc-c reports "caf\xE9.txt" as "caf?.txt" (rtorrent 0.9.8) or "caf%E9.txt" (0.16.17).
+        $cleaner = $this->cleaner([['AAA', 'caf?.txt', $root.'/downloads', [['caf?.txt', 6]]]]);
+
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+        $this->assertSame([['absolute_path' => $root.'/downloads/caf'."\xE9".'.txt', 'size' => 6]], $cleaner->getSkippedFiles());
+        $this->assertSame('caf?.txt', $cleaner->getMissingFiles()['AAA']['files'][0]['name']);
+    }
+
     public function testScansTheDefaultDirectoryWhenRtorrentHasNoTorrent(): void
     {
         $root = $this->createTree(['downloads/orphan.txt' => 'orphan']);

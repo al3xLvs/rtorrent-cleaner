@@ -16,6 +16,22 @@ class Helpers
         return $text;
     }
 
+    /**
+     * Escapes the bytes that are not valid UTF-8, for display: "caf\xE9.txt".
+     */
+    public static function printable($path)
+    {
+        if (Paths::isUtf8($path)) {
+            return $path;
+        }
+
+        return preg_replace_callback(
+            '/([\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})|(.)/s',
+            fn ($match) => ($match[2] ?? '') !== '' ? sprintf('\\x%02X', ord($match[2])) : $match[1],
+            $path
+        );
+    }
+
     public static function convertFileSize($octets, $round = 0)
     {
         if ($octets === 0) {

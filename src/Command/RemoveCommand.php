@@ -99,6 +99,12 @@ class RemoveCommand extends Command
             }
         }
 
+        $skippedFiles = count($cleaner->getSkippedFiles());
+
+        if ($skippedFiles > 0) {
+            $console->writeln('> <fg=yellow>'.$skippedFiles.' files ignored: their name is not valid UTF-8 (see the report command).</>');
+        }
+
         $emptyDirectory = $cleaner->getEmptyDirectory();
 
         if (count($emptyDirectory) === 0) {

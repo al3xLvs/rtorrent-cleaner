@@ -111,6 +111,12 @@ class MoveCommand extends Command
             }
         }
 
+        $skippedFiles = count($cleaner->getSkippedFiles());
+
+        if ($skippedFiles > 0) {
+            $console->writeln('> <fg=yellow>'.$skippedFiles.' files ignored: their name is not valid UTF-8 (see the report command).</>');
+        }
+
         $date = (new \DateTime())->format('d/m/Y H:i:s');
         $torrents = $cleaner->getnumTorrents();
         $space = Helpers::convertFileSize($cleaner->getFreeDiskSpace(), 2);

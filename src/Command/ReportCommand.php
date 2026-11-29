@@ -6,6 +6,7 @@ use Rtcleaner\Cleaner;
 use Rtcleaner\Helpers;
 use Rtcleaner\Log\Output;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\TableCell;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -83,6 +84,27 @@ class ReportCommand extends Command
             );
         } else {
             $console->writeln('> <fg=green>There is no file that is not tracked by rtorrent.</>');
+        }
+
+        $skippedFiles = $cleaner->getSkippedFiles();
+
+        if (count($skippedFiles) > 0) {
+            $rows = [];
+            $i = 0;
+            foreach ($skippedFiles as $file) {
+                $rows[] = [
+                    ++$i,
+                    OutputFormatter::escape(Helpers::truncate(Helpers::printable($file['absolute_path']))),
+                    Helpers::convertFileSize($file['size'], 2)
+                ];
+            }
+
+            $console->writeln('');
+            $console->table(
+                ['', '<fg=yellow>'.count($skippedFiles).' files are ignored: their name is not valid UTF-8</>', '<fg=yellow>Size</>'],
+                $rows,
+                ['', new TableCell('rm and mv never touch them: rtorrent may report them as missing under an altered name', ['colspan' => 2])]
+            );
         }
 
         $console->writeln('');
