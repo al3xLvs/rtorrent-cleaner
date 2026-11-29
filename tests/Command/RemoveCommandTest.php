@@ -18,6 +18,26 @@ final class RemoveCommandTest extends CommandTestCase
         $this->assertFileDoesNotExist($root.'/downloads/orphan.txt');
     }
 
+    public function testReportsAFileThatCannotBeDeletedAndCarriesOn(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can delete from a read-only directory.');
+        }
+
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/locked/a.txt' => 'a', 'downloads/b.txt' => 'b']);
+        chmod($root.'/downloads/locked', 0555);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $tester = $this->execute('rm', ['--assume-yes' => true]);
+
+        chmod($root.'/downloads/locked', 0755);
+        $this->assertStringContainsString('Unable to delete the file "'.$root.'/downloads/locked/a.txt"', $tester->getDisplay());
+        $this->assertStringNotContainsString('locked/a.txt</> has been removed', $tester->getDisplay());
+        $this->assertFileExists($root.'/downloads/locked/a.txt');
+        $this->assertFileDoesNotExist($root.'/downloads/b.txt');
+        $this->assertSame(1, $tester->getStatusCode());
+    }
+
     public function testAsksBeforeRemovingEachEmptyDirectory(): void
     {
         $root = $this->createDirectories(['nested/inner', 'empty']);

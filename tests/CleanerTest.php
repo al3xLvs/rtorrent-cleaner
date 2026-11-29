@@ -175,6 +175,56 @@ final class CleanerTest extends TestCase
 
         $this->assertSame(0, $cleaner->getnumTorrents());
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+
+        try {
+            $cleaner->removeFile($root.'/downloads/orphan.txt');
+            $this->fail('Nothing can be deleted when rtorrent has no torrent.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('rtorrent has no torrent', $e->getMessage());
+        }
+
+        $this->assertFileExists($root.'/downloads/orphan.txt');
+    }
+
+    public function testKeepsScanningTheRootsWhenAProtectedPathHoldsThem(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/orphan.txt' => 'orphan']);
+        $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        // mv into a parent of the download directory: the moved files land outside of the scan.
+        $cleaner = new Cleaner($rtorrent, null, null, new BufferedOutput(), [$root]);
+
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+    }
+
+    public function testDeletesOrMovesOnlyTheUnnecessaryFilesOfTheScan(): void
+    {
+        $root = $this->createTree([
+            'downloads/movie.mkv'  => 'movie',
+            'downloads/orphan.txt' => 'orphan',
+            'downloads/other.txt'  => 'other',
+            'elsewhere/file.txt'   => 'outside of the scan',
+            'old/.keep'            => ''
+        ]);
+        $cleaner = $this->cleaner([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        foreach ([$root.'/downloads/movie.mkv', $root.'/elsewhere/file.txt', $root.'/downloads/missing.txt', $root.'/downloads/../downloads/orphan.txt'] as $path) {
+            foreach (['removeFile', 'moveFile'] as $operation) {
+                try {
+                    $cleaner->$operation($path, $root.'/old');
+                    $this->fail($operation.'('.$path.') must be refused.');
+                } catch (\RuntimeException $e) {
+                    $this->assertStringContainsString('is not a file found unnecessary by this scan', $e->getMessage());
+                }
+            }
+        }
+
+        $cleaner->removeFile($root.'/downloads/orphan.txt');
+        $this->assertSame($root.'/old/other.txt', $cleaner->moveFile($root.'/downloads/other.txt', $root.'/old'));
+        $this->assertFileDoesNotExist($root.'/downloads/orphan.txt');
+        $this->assertFileExists($root.'/old/other.txt');
+        $this->assertFileExists($root.'/downloads/movie.mkv');
+        $this->assertFileExists($root.'/elsewhere/file.txt');
     }
 
     public function testListsTheEmptyDirectoriesDeepestFirst(): void

@@ -24,6 +24,7 @@ class Cleaner
     protected $untrackedFileData;
     protected $skippedFileData;
     protected $emptyDirectories = [];
+    protected $untrackedPaths = [];
 
     /**
      * @param array $protectedPaths directories never scanned, in addition to the session directory of rtorrent
@@ -125,9 +126,18 @@ class Cleaner
         foreach ($paths as $path) {
             $realPath = realpath($path);
 
-            if ($realPath !== false) {
-                $this->protectedPaths[] = $realPath;
+            if ($realPath === false) {
+                continue;
             }
+
+            // A directory holding the scan roots: what it holds outside of them is never scanned.
+            foreach ($this->directories as $root) {
+                if ($root !== $realPath && Paths::isWithin($root, $realPath)) {
+                    continue 2;
+                }
+            }
+
+            $this->protectedPaths[] = $realPath;
         }
 
         return $this;
@@ -167,6 +177,7 @@ class Cleaner
 
         usort($this->untrackedFileData, fn ($a, $b) => strcmp($a['absolute_path'], $b['absolute_path']));
         usort($this->skippedFileData, fn ($a, $b) => strcmp($a['absolute_path'], $b['absolute_path']));
+        $this->untrackedPaths = array_flip(array_column($this->untrackedFileData, 'absolute_path'));
 
         return $this;
     }
@@ -270,6 +281,56 @@ class Cleaner
         $stat = stat($realPath);
 
         return $stat === false ? null : [$realPath, $stat['dev'].':'.$stat['ino']];
+    }
+
+    /**
+     * Deletes a file listed by getFilesNotTracked().
+     */
+    public function removeFile($path)
+    {
+        $this->assertUnnecessary($path);
+
+        if (!@unlink($path)) {
+            throw new \RuntimeException('Unable to delete the file "'.$path.'": '.(error_get_last()['message'] ?? 'unknown error').'.');
+        }
+    }
+
+    /**
+     * Moves a file listed by getFilesNotTracked() into $folder without overwriting anything:
+     * "name (2).ext" when "name.ext" already exists. Returns the new path.
+     */
+    public function moveFile($path, $folder)
+    {
+        $this->assertUnnecessary($path);
+        $destination = self::availablePath($folder, substr(strrchr($path, '/'), 1));
+
+        if (!@rename($path, $destination)) {
+            throw new \RuntimeException('Unable to move the file "'.$path.'" to "'.$destination.'": '.(error_get_last()['message'] ?? 'unknown error').'.');
+        }
+
+        return $destination;
+    }
+
+    protected function assertUnnecessary($path)
+    {
+        $this->assertTorrentsLoaded();
+
+        if (!isset($this->untrackedPaths[$path])) {
+            throw new \RuntimeException('"'.$path.'" is not a file found unnecessary by this scan.');
+        }
+    }
+
+    protected static function availablePath($folder, $name)
+    {
+        $dot = strrpos($name, '.');
+        [$base, $extension] = $dot > 0 ? [substr($name, 0, $dot), substr($name, $dot)] : [$name, ''];
+        $path = Paths::join($folder, $name);
+
+        for ($i = 2; file_exists($path) || is_link($path); $i++) {
+            $path = Paths::join($folder, $base.' ('.$i.')'.$extension);
+        }
+
+        return $path;
     }
 
     public function getFreeDiskSpace()

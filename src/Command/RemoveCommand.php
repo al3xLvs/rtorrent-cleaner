@@ -79,27 +79,31 @@ class RemoveCommand extends Command
         } else {
             $console->writeln(['', '> '.$nbFileNotTracked.' unnecessary files to delete.']);
             foreach ($filesNotTracked as $file) {
-                if ($input->getOption('assume-yes') === true) {
-                    unlink($file['absolute_path']);
-                    $viewFile = Helpers::truncate($file['absolute_path']);
-                    $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been removed.');
-                } else {
-                    $viewFile = Helpers::truncate($file['absolute_path'], 70);
-                    $ask = PHP_EOL.'<options=bold>Do you want delete: <fg=red;options=bold,underscore>'.$viewFile.'</> ? (defaults: no)</>';
+                $viewFile = OutputFormatter::escape(Helpers::truncate($file['absolute_path']));
+
+                if ($input->getOption('assume-yes') !== true) {
+                    $ask = PHP_EOL.'<options=bold>Do you want delete: <fg=red;options=bold,underscore>'.OutputFormatter::escape(Helpers::truncate($file['absolute_path'], 70)).'</> ? (defaults: no)</>';
                     $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
                     $question->setErrorMessage('Option %s is invalid.');
                     $answer = $helper->ask($input, $output, $question);
 
-                    if ($answer == 'yes') {
-                        unlink($file['absolute_path']);
-                        $viewFile = Helpers::truncate($file['absolute_path']);
-                        $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been removed.');
-                    } elseif ($answer == 'no') {
-                        $console->writeln('<fg=yellow>file not deleted.</>');
-                    } elseif ($answer == 'quit') {
+                    if ($answer === 'quit') {
                         $quit = true;
                         break;
                     }
+
+                    if ($answer !== 'yes') {
+                        $console->writeln('<fg=yellow>file not deleted.</>');
+                        continue;
+                    }
+                }
+
+                try {
+                    $cleaner->removeFile($file['absolute_path']);
+                    $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been removed.');
+                } catch (\RuntimeException $e) {
+                    $console->writeln('<fg=red>'.OutputFormatter::escape($e->getMessage()).'</>');
+                    $failures++;
                 }
             }
         }

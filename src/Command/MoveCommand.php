@@ -6,6 +6,7 @@ use Rtcleaner\Cleaner;
 use Rtcleaner\Helpers;
 use Rtcleaner\Log\Output;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -74,10 +75,13 @@ class MoveCommand extends Command
             Helpers::rtorrent($input),
             $input->getOption('exclude-files'),
             $input->getOption('exclude-dirs'),
-            $output
+            $output,
+            // Files already moved there are not listed again.
+            [$folder]
         );
 
         $cleaner->assertTorrentsLoaded();
+        $failures = 0;
         $filesNotTracked = $cleaner->getFilesNotTracked();
         $nbFileNotTracked = count($filesNotTracked);
         $helper = $this->getHelper('question');
@@ -87,27 +91,30 @@ class MoveCommand extends Command
         } else {
             $console->writeln(['', '> '.$nbFileNotTracked.' unnecessary files to move.']);
             foreach ($filesNotTracked as $file) {
-                $fileName = basename($file['absolute_path']);
-                if ($input->getOption('assume-yes') === true) {
-                    rename($file['absolute_path'], $folder.'/'.$fileName);
-                    $viewFile = Helpers::truncate($file['absolute_path']);
-                    $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been moved.');
-                } elseif (!$input->getOption('assume-yes')) {
-                    $viewFile = Helpers::truncate($file['absolute_path'], 70);
-                    $ask = PHP_EOL.'<options=bold>Do you want move: <fg=green;options=bold,underscore>'.$viewFile.'</> ? (defaults: no)</>';
+                $viewFile = OutputFormatter::escape(Helpers::truncate($file['absolute_path']));
+
+                if ($input->getOption('assume-yes') !== true) {
+                    $ask = PHP_EOL.'<options=bold>Do you want move: <fg=green;options=bold,underscore>'.OutputFormatter::escape(Helpers::truncate($file['absolute_path'], 70)).'</> ? (defaults: no)</>';
                     $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
                     $question->setErrorMessage('Option %s is invalid.');
                     $answer = $helper->ask($input, $output, $question);
 
-                    if ($answer == 'yes') {
-                        rename($file['absolute_path'], $folder.'/'.$fileName);
-                        $viewFile = Helpers::truncate($file['absolute_path']);
-                        $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been moved.');
-                    } elseif ($answer == 'no') {
-                        $console->writeln('<fg=yellow>file not moved.</>');
-                    } elseif ($answer == 'quit') {
+                    if ($answer === 'quit') {
                         break;
                     }
+
+                    if ($answer !== 'yes') {
+                        $console->writeln('<fg=yellow>file not moved.</>');
+                        continue;
+                    }
+                }
+
+                try {
+                    $destination = $cleaner->moveFile($file['absolute_path'], $folder);
+                    $console->writeln('file: <fg=yellow>'.$viewFile.'</> has been moved to <fg=yellow>'.OutputFormatter::escape(Helpers::truncate($destination)).'</>.');
+                } catch (\RuntimeException $e) {
+                    $console->writeln('<fg=red>'.OutputFormatter::escape($e->getMessage()).'</>');
+                    $failures++;
                 }
             }
         }
@@ -125,6 +132,6 @@ class MoveCommand extends Command
         $time = Helpers::humanTime($event->getDuration());
         $console->writeln(['', '> time: '.$time.', torrents: '.$torrents.', free: '.$space.', date: '.$date]);
 
-        return 0;
+        return $failures === 0 ? 0 : 1;
     }
 }
