@@ -1,0 +1,7 @@
+.git
+.github
+.phpunit.cache
+.phpunit.result.cache
+*.phar
+tests
+vendor

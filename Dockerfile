@@ -1,44 +1,29 @@
-FROM alpine:3.12 AS builder
+# syntax=docker/dockerfile:1
 
-RUN apk add --no-progress --no-cache \
-    curl \
-    git \
-    php7 \
-    php7-ctype \
-    php7-iconv \
-    php7-json \
-    php7-mbstring \
-    php7-openssl \
-    php7-phar \
-    php7-simplexml \
-    php7-tokenizer \
-    php7-xmlrpc \
-  && cd /tmp \
-  && curl -s http://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer \
-  && chmod +x /usr/local/bin/composer \
-  && git clone https://github.com/Magicalex/rtorrent-cleaner.git /tmp/rtorrent-cleaner \
-  && cd /tmp/rtorrent-cleaner \
-  && composer build \
-  && mv rtorrent-cleaner-php7.2.phar /usr/local/bin/rtorrent-cleaner
+# The phar does not depend on the platform: it is built once, on the platform of the builder.
+FROM --platform=$BUILDPLATFORM php:8.4-cli-alpine AS builder
 
-FROM alpine:3.12
+COPY --from=composer/composer:2-bin /composer /usr/bin/composer
 
-LABEL description="rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent" \
-      maintainer="magicalex <magicalex@mondedie.fr>"
+WORKDIR /src
+COPY . .
+RUN composer install --no-dev --no-interaction --no-progress \
+  && php tools/build-phar.php
+
+FROM alpine:3.24
+
+LABEL org.opencontainers.image.title="rtorrent-cleaner" \
+      org.opencontainers.image.description="rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent" \
+      org.opencontainers.image.source="https://github.com/Magicalex/rtorrent-cleaner" \
+      org.opencontainers.image.licenses="MIT"
 
 ENV PHP_MEMORY_LIMIT=128M PHP_TIMEZONE=UTC
 
-COPY --from=builder /usr/local/bin /usr/local/bin
+# PHP expands ${...} in its ini files when it starts: both settings follow the environment.
+RUN apk add --no-cache php84 php84-dom php84-iconv php84-phar \
+  && ln -s /usr/bin/php84 /usr/bin/php \
+  && printf 'memory_limit = ${PHP_MEMORY_LIMIT}\ndate.timezone = ${PHP_TIMEZONE}\n' > /etc/php84/conf.d/99-rtorrent-cleaner.ini
 
-RUN apk add --no-progress --no-cache \
-    php7 \
-    php7-iconv \
-    php7-json \
-    php7-mbstring \
-    php7-phar \
-    php7-xmlrpc \
-  && sed -i 's/memory_limit = .*/memory_limit = ${PHP_MEMORY_LIMIT}/' /etc/php7/php.ini \
-  && sed -i 's/;date.timezone =/date.timezone = ${PHP_TIMEZONE}/' /etc/php7/php.ini \
-  && chmod +x /usr/local/bin/rtorrent-cleaner
+COPY --from=builder /src/rtorrent-cleaner.phar /usr/local/bin/rtorrent-cleaner
 
 ENTRYPOINT ["rtorrent-cleaner"]
