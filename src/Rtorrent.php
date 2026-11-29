@@ -42,9 +42,9 @@ class Rtorrent
     /**
      * @param list<mixed> $params the first parameter is the target: info-hash, or '' for global commands
      *
-     * @throws FaultException       when rtorrent answers with an error
-     * @throws ConnectionException  when rtorrent cannot be reached
-     * @throws RpcException         when the response is invalid
+     * @throws FaultException      when rtorrent answers with an error
+     * @throws ConnectionException when rtorrent cannot be reached
+     * @throws RpcException        when the response is invalid
      */
     public function call(string $method, array $params = []): mixed
     {
@@ -63,7 +63,7 @@ class Rtorrent
     {
         return $this->codec ??= match ($this->protocol) {
             Protocol::Json => new JsonRpcCodec(),
-            Protocol::Xml => new XmlRpcCodec(),
+            Protocol::Xml  => new XmlRpcCodec(),
             Protocol::Auto => $this->detect(),
         };
     }

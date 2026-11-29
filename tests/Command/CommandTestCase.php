@@ -26,7 +26,7 @@ abstract class CommandTestCase extends TestCase
 
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
-     * @param array<string, mixed>                                         $globals  results of the other commands
+     * @param array<string, mixed>                                          $globals  results of the other commands
      */
     protected function startRtorrent(array $torrents, array $globals = []): void
     {

@@ -9,10 +9,10 @@ final class DebugCommandTest extends CommandTestCase
     public function testShowsTheInformationOfATorrent(): void
     {
         $this->startRtorrent([], [
-            'd.hash AAA'      => 'AAA',
-            'd.name AAA'      => 'movie.mkv',
+            'd.hash AAA'       => 'AAA',
+            'd.name AAA'       => 'movie.mkv',
             'd.size_bytes AAA' => 5368709120,
-            'f.multicall AAA' => [['movie.mkv', 5368709120, 320, '/data/movie.mkv', 0, 1, 0, 0, 1764000000, 0, 0, 0, 1, 0, 0, 1, 0, 320, 320]]
+            'f.multicall AAA'  => [['movie.mkv', 5368709120, 320, '/data/movie.mkv', 0, 1, 0, 0, 1764000000, 0, 0, 0, 1, 0, 0, 1, 0, 320, 320]]
         ]);
 
         $display = $this->execute('debug', ['hash' => 'AAA'])->getDisplay();

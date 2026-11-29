@@ -118,10 +118,10 @@ final class CleanerTest extends TestCase
     public function testNeverListsTheSessionDirectoryOfRtorrent(): void
     {
         $root = $this->createTree([
-            'downloads/single.mkv'                => 'single',
-            'downloads/session/AAA.torrent'       => 'torrent',
+            'downloads/single.mkv'                   => 'single',
+            'downloads/session/AAA.torrent'          => 'torrent',
             'downloads/session/AAA.torrent.rtorrent' => 'state',
-            'downloads/orphan.txt'                => 'orphan'
+            'downloads/orphan.txt'                   => 'orphan'
         ]);
         $torrents = [['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]]];
 
@@ -228,9 +228,9 @@ final class CleanerTest extends TestCase
     public function testListsTheEmptyDirectoriesDeepestFirst(): void
     {
         $root = $this->createTree([
-            'downloads/movie.mkv'          => 'movie',
-            'downloads/full/file.txt'      => 'not empty',
-            'downloads/hidden/.marker'     => 'a hidden file is a file',
+            'downloads/movie.mkv'            => 'movie',
+            'downloads/full/file.txt'        => 'not empty',
+            'downloads/hidden/.marker'       => 'a hidden file is a file',
             'downloads/repository/.git/HEAD' => 'ref'
         ]);
         foreach (['a/b/c', 'a/d', 'keep/empty', 'session', '.stfolder', 'Album/.thumbnails'] as $dir) {
@@ -269,7 +269,7 @@ final class CleanerTest extends TestCase
 
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
-     * @param array<string, string>                                        $globals  results of the global commands
+     * @param array<string, string>                                         $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
@@ -280,7 +280,7 @@ final class CleanerTest extends TestCase
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
      *
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
-     * @param array<string, string>                                        $globals  results of the global commands
+     * @param array<string, string>                                         $globals  results of the global commands
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {

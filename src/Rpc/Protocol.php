@@ -15,7 +15,7 @@ enum Protocol: string
         return match ($this) {
             self::Auto => 'auto',
             self::Json => 'JSON-RPC',
-            self::Xml => 'XML-RPC',
+            self::Xml  => 'XML-RPC',
         };
     }
 }

@@ -159,20 +159,20 @@ final class XmlRpcCodec implements Codec
         $text = $type->textContent;
 
         return match ($type->localName) {
-            'string' => $text,
+            'string'          => $text,
             'i8', 'i4', 'int' => self::decodeInteger($text),
-            'boolean' => match (trim($text)) {
-                '1' => true,
-                '0' => false,
+            'boolean'         => match (trim($text)) {
+                '1'     => true,
+                '0'     => false,
                 default => throw new RpcException('Invalid XML-RPC response: malformed boolean "'.$text.'".'),
             },
-            'double' => is_numeric(trim($text)) ? (float) trim($text) : throw new RpcException('Invalid XML-RPC response: malformed double "'.$text.'".'),
-            'base64' => self::decodeBase64($text),
-            'nil' => null,
+            'double'           => is_numeric(trim($text)) ? (float) trim($text) : throw new RpcException('Invalid XML-RPC response: malformed double "'.$text.'".'),
+            'base64'           => self::decodeBase64($text),
+            'nil'              => null,
             'dateTime.iso8601' => trim($text),
-            'array' => self::decodeArray($type),
-            'struct' => self::decodeStruct($type),
-            default => throw new RpcException('Invalid XML-RPC response: unsupported type <'.$type->localName.'>.'),
+            'array'            => self::decodeArray($type),
+            'struct'           => self::decodeStruct($type),
+            default            => throw new RpcException('Invalid XML-RPC response: unsupported type <'.$type->localName.'>.'),
         };
     }
 
