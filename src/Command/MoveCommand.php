@@ -63,7 +63,6 @@ class MoveCommand extends Command
         $time = (new Stopwatch())->start('mv');
         $console = new Output($output, $input->getOption('log'));
         Helpers::title('rtorrent-cleaner - mv', $console);
-        $scgi = Helpers::scgiArgument($input->getArgument('scgi'));
 
         if (!is_dir($input->getArgument('folder'))) {
             throw new \Exception('The folder: "'.$input->getArgument('folder').'" does not exist.');
@@ -72,8 +71,7 @@ class MoveCommand extends Command
         }
 
         $cleaner = new Cleaner(
-            $scgi['hostname'],
-            $scgi['port'],
+            Helpers::rtorrent($input),
             $input->getOption('exclude-files'),
             $input->getOption('exclude-dirs'),
             $output

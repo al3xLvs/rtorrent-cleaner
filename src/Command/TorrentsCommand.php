@@ -30,11 +30,9 @@ class TorrentsCommand extends Command
     {
         $time = (new Stopwatch())->start('torrent');
         Helpers::title('rtorrent-cleaner - torrents', $output);
-        $scgi = Helpers::scgiArgument($input->getArgument('scgi'));
 
         $cleaner = new Cleaner(
-            $scgi['hostname'],
-            $scgi['port'],
+            Helpers::rtorrent($input),
             null,
             null,
             $output

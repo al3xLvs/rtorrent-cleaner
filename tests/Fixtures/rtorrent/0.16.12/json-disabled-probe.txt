@@ -1,0 +1,5 @@
+Status: 200 OK
+Content-Type: application/json
+Content-Length: 86
+
+{"jsonrpc":"2.0","error":{"code":-32601,"message":"JSON-RPC not supported"},"id":null}

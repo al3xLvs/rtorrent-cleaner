@@ -1,0 +1,5 @@
+Status: 200 OK
+Content-Type: application/json
+Content-Length: 327
+
+{"id":1,"jsonrpc":"2.0","result":[["8ADA7242A044C5F024A5985D1FDEF6762C9F7E36","single.bin","/data/downloads",65536],["5A545DBAA71FD4FEE9ED4D8494E0C3BCE5AADE4B","Multi & <Folder> été ✓","/data/downloads/Multi & <Folder> été ✓",33802],["7B8B09ECB6356ABB1B66BE22E41D787804D63273","huge.iso","/data/downloads",5368709120]]}

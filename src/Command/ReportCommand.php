@@ -52,11 +52,9 @@ class ReportCommand extends Command
         $time = (new Stopwatch())->start('report');
         $console = new Output($output, $input->getOption('log'));
         Helpers::title('rtorrent-cleaner - report', $console);
-        $scgi = Helpers::scgiArgument($input->getArgument('scgi'));
 
         $cleaner = new Cleaner(
-            $scgi['hostname'],
-            $scgi['port'],
+            Helpers::rtorrent($input),
             $input->getOption('exclude-files'),
             $input->getOption('exclude-dirs'),
             $output

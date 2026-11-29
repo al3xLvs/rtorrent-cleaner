@@ -9,7 +9,8 @@ use Symfony\Component\Finder\Finder;
 class Cleaner
 {
     protected $output;
-    protected $exclude;
+    protected $excludeFiles;
+    protected $excludeDirectories;
     protected $rtorrent;
     protected $directories;
     protected $numTorrents;
@@ -17,12 +18,12 @@ class Cleaner
     protected $missingFileData;
     protected $rtorrentFileData;
 
-    public function __construct($scgi, $port, $excludeFiles, $excludeDirectories, OutputInterface $output)
+    public function __construct(Rtorrent $rtorrent, $excludeFiles, $excludeDirectories, OutputInterface $output)
     {
         $this->output = $output;
         $this->excludeFiles = $excludeFiles;
         $this->excludeDirectories = $excludeDirectories;
-        $this->rtorrent = new Rtorrent($scgi, $port);
+        $this->rtorrent = $rtorrent;
         $this->getFileListFromRtorrent()->getFileListFromDisk();
     }
 
@@ -54,24 +55,25 @@ class Cleaner
 
             $files = $this->rtorrent->call('f.multicall', [$torrent[0], '', 'f.path=', 'f.size_bytes=']);
 
+            // Sizes are integers, or floats on 32-bit PHP above 2 GiB: no (int) cast, it would truncate them.
             foreach ($files as $file) {
                 if (is_file($torrent[2].'/'.$file[0])) {
                     $this->rtorrentFileData[] = [
                         'absolute_path' => $torrent[2].'/'.$file[0],
-                        'size'          => (int) $file[1]
+                        'size'          => $file[1]
                     ];
                 } else {
                     if (array_key_exists($torrent[0], $this->missingFileData)) {
                         $this->missingFileData[$torrent[0]]['files'][] = [
                             'name' => $file[0],
-                            'size' => (int) $file[1]
+                            'size' => $file[1]
                         ];
                     } else {
                         $this->missingFileData[$torrent[0]] = [
                             'hash'     => $torrent[0],
                             'torrent'  => $torrent[1],
                             'files'    => [
-                                ['name' => $file[0], 'size' => (int) $file[1]]
+                                ['name' => $file[0], 'size' => $file[1]]
                             ]
                         ];
                     }

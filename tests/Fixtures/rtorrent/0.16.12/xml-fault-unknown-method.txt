@@ -1,0 +1,5 @@
+Status: 200 OK
+Content-Type: text/xml
+Content-Length: 278
+
+<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><i8>-506</i8></value></member><member><name>faultString</name><value><string>method 'd.does_not_exist' not defined</string></value></member></struct></value></fault></methodResponse>

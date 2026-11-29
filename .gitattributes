@@ -1,0 +1,2 @@
+# Raw SCGI responses recorded from rtorrent: keep their bytes (CRLF headers) untouched.
+tests/Fixtures/rtorrent/** -text

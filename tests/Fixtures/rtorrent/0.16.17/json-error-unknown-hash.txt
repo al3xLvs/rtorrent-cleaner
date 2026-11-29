@@ -1,0 +1,5 @@
+Status: 200 OK
+Content-Type: application/json
+Content-Length: 100
+
+{"error":{"code":-32602,"message":"invalid parameters: info-hash not found"},"id":1,"jsonrpc":"2.0"}

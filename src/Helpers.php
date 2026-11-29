@@ -2,6 +2,9 @@
 
 namespace Rtcleaner;
 
+use Rtcleaner\Rpc\Protocol;
+use Symfony\Component\Console\Input\InputInterface;
+
 class Helpers
 {
     public static function truncate($text, $maxChars = 100, $separator = '...')
@@ -89,5 +92,12 @@ class Helpers
             'hostname' => $string[0],
             'port'     => $string[1]
         ];
+    }
+
+    public static function rtorrent(InputInterface $input)
+    {
+        $scgi = self::scgiArgument($input->getArgument('scgi'));
+
+        return Rtorrent::connect($scgi['hostname'], $scgi['port'], Protocol::fromOption($input->getOption('rpc')));
     }
 }

@@ -1,0 +1,5 @@
+Status: 200 OK
+Content-Type: application/json
+Content-Length: 43
+
+{"id":1,"jsonrpc":"2.0","result":"0.16.12"}

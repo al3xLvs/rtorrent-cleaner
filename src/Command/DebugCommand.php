@@ -35,8 +35,9 @@ class DebugCommand extends Command
     {
         $time = (new Stopwatch())->start('torrent');
         Helpers::title('rtorrent-cleaner - debug', $output);
-        $scgi = Helpers::scgiArgument($input->getArgument('scgi'));
-        $debug = new Debug($scgi['hostname'], $scgi['port'], $input->getArgument('hash'));
+        $rtorrent = Helpers::rtorrent($input);
+        $debug = new Debug($rtorrent, $input->getArgument('hash'));
+        $output->writeln(['', '> RPC protocol: '.$rtorrent->protocol()->label()]);
 
         $rows = [];
         $output->writeln(['', '> Downloads infos', '']);

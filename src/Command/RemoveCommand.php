@@ -58,11 +58,9 @@ class RemoveCommand extends Command
         $time = (new Stopwatch())->start('rm');
         $console = new Output($output, $input->getOption('log'));
         Helpers::title('rtorrent-cleaner - rm', $console);
-        $scgi = Helpers::scgiArgument($input->getArgument('scgi'));
 
         $cleaner = new Cleaner(
-            $scgi['hostname'],
-            $scgi['port'],
+            Helpers::rtorrent($input),
             $input->getOption('exclude-files'),
             $input->getOption('exclude-dirs'),
             $output

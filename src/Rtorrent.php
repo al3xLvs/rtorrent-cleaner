@@ -1,49 +1,96 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner;
 
+use Rtcleaner\Rpc\Codec;
+use Rtcleaner\Rpc\ConnectionException;
+use Rtcleaner\Rpc\FaultException;
+use Rtcleaner\Rpc\JsonRpcCodec;
+use Rtcleaner\Rpc\Protocol;
+use Rtcleaner\Rpc\RpcException;
+use Rtcleaner\Rpc\ScgiTransport;
+use Rtcleaner\Rpc\XmlRpcCodec;
+
+/**
+ * rtorrent client over SCGI, speaking JSON-RPC or XML-RPC.
+ *
+ * With Protocol::Auto, the first call sends a harmless JSON-RPC request
+ * (system.client_version) and falls back to XML-RPC when rtorrent does not answer it
+ * in JSON: versions older than 0.15.2 answer with an XML-RPC fault, and recent ones
+ * can run with JSON-RPC disabled (network.rpc.use_jsonrpc.set = 0).
+ */
 class Rtorrent
 {
-    protected $scgi;
-    protected $port;
+    private ?Codec $codec = null;
 
-    public function __construct($scgi, $port)
-    {
-        $this->scgi = $scgi;
-        $this->port = $port;
+    public function __construct(
+        private readonly ScgiTransport $transport,
+        private readonly Protocol $protocol = Protocol::Auto
+    ) {
     }
 
-    public function call($method, $params = [])
+    /**
+     * @param int|string $port the SCGI port, or -1 when $host is the path of a socket file
+     */
+    public static function connect(string $host, int|string $port, Protocol $protocol = Protocol::Auto): self
     {
-        $stream = @fsockopen($this->prefix().$this->scgi, $this->port, $error_code, $error_message, 10);
+        return new self(ScgiTransport::fromHostAndPort($host, $port), $protocol);
+    }
 
-        if (!$stream) {
-            throw new \Exception('Unable to connect to rtorrent. '.$error_message.' (code: '.$error_code.')');
+    /**
+     * @param array $params the first parameter is the target: info-hash, or '' for global commands
+     *
+     * @throws FaultException       when rtorrent answers with an error
+     * @throws ConnectionException  when rtorrent cannot be reached
+     * @throws RpcException         when the response is invalid
+     */
+    public function call(string $method, array $params = []): mixed
+    {
+        return $this->send($this->codec(), $method, $params);
+    }
+
+    /**
+     * Protocol in use: JSON-RPC or XML-RPC (detected on the first call in auto mode).
+     */
+    public function protocol(): Protocol
+    {
+        return $this->codec()->protocol();
+    }
+
+    private function codec(): Codec
+    {
+        return $this->codec ??= match ($this->protocol) {
+            Protocol::Json => new JsonRpcCodec(),
+            Protocol::Xml => new XmlRpcCodec(),
+            Protocol::Auto => $this->detect(),
+        };
+    }
+
+    private function detect(): Codec
+    {
+        $json = new JsonRpcCodec();
+
+        try {
+            $this->send($json, 'system.client_version', []);
+
+            return $json;
+        } catch (ConnectionException $e) {
+            throw $e;
+        } catch (RpcException) {
+            return new XmlRpcCodec();
         }
-
-        $xmlrpc_options = [
-            'output_type' => 'xml',
-            'verbosity'   => 'no_white_space',
-            'version'     => 'xmlrpc',
-            'encoding'    => 'UTF-8'
-        ];
-
-        $null = "\x00";
-        $content = xmlrpc_encode_request($method, $params, $xmlrpc_options);
-        $header = 'CONTENT_LENGTH'.$null.strlen($content).$null.'SCGI'.$null.'1'.$null;
-        $request = strlen($header).':'.$header.','.$content;
-        fwrite($stream, $request, strlen($request));
-        $xml = stream_get_contents($stream);
-        fclose($stream);
-        $xml = preg_replace('#^(.*\n){4}#', '', $xml);
-        $xml = preg_replace('#\<i8>(.+)\<\/i8>#', '<string>$1</string>', $xml);
-        $xml = preg_replace('#\<i4>(.+)\<\/i4>#', '<string>$1</string>', $xml);
-
-        return xmlrpc_decode($xml, 'UTF-8');
     }
 
-    protected function prefix()
+    private function send(Codec $codec, string $method, array $params): mixed
     {
-        return ($this->port == -1) ? 'unix://' : 'tcp://';
+        $body = $this->transport->request($codec->encodeRequest($method, $params), $codec->contentType());
+
+        try {
+            return $codec->decodeResponse($body);
+        } catch (FaultException $e) {
+            throw $e->withMethod($method);
+        }
     }
 }

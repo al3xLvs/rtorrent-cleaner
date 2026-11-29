@@ -1,0 +1,29 @@
+Status: 200 OK
+Content-Type: text/xml
+Content-Length: 961
+
+<?xml version="1.0" encoding="UTF-8"?>
+<methodResponse>
+<params>
+<param><value><array><data>
+<value><array><data>
+<value><string>8ADA7242A044C5F024A5985D1FDEF6762C9F7E36</string></value>
+<value><string>single.bin</string></value>
+<value><string>/data/downloads</string></value>
+<value><i8>65536</i8></value>
+</data></array></value>
+<value><array><data>
+<value><string>5A545DBAA71FD4FEE9ED4D8494E0C3BCE5AADE4B</string></value>
+<value><string>Multi &amp; &lt;Folder&gt; été ✓</string></value>
+<value><string>/data/downloads/Multi &amp; &lt;Folder&gt; été ✓</string></value>
+<value><i8>33802</i8></value>
+</data></array></value>
+<value><array><data>
+<value><string>7B8B09ECB6356ABB1B66BE22E41D787804D63273</string></value>
+<value><string>huge.iso</string></value>
+<value><string>/data/downloads</string></value>
+<value><i8>5368709120</i8></value>
+</data></array></value>
+</data></array></value></param>
+</params>
+</methodResponse>
