@@ -34,6 +34,20 @@ final class TorrentsCommandTest extends CommandTestCase
         $this->assertFileExists($root.'/downloads/Album/01.flac');
     }
 
+    public function testNeverOffersATorrentOutOfReach(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $this->startRtorrent([
+            ['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]],
+            ['BBB', 'Elsewhere', '/nonexistent/volume/Elsewhere', [['01.flac', 2]], '', 1]
+        ], self::ACTIONS);
+
+        $display = $this->execute('torrents')->getDisplay();
+
+        $this->assertStringContainsString('No missing files', $display);
+        $this->assertStringContainsString('1 torrents are out of reach', $display);
+    }
+
     public function testDoesNothingUnlessAskedAndStopsOnQuit(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);

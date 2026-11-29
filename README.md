@@ -179,6 +179,9 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
   look unnecessary). `report` still lists the files, with a warning.
 - `rm` asks before removing each empty directory (`--assume-yes` removes them without asking).
   Hidden directories and the directories excluded with `--exclude-dirs` are never removed.
+- A torrent whose download directory does not exist here (a volume that is not mounted, another
+  machine) is out of reach: its files are neither tracked nor missing, `report` lists it apart and
+  `torrents` never offers to delete or redownload it.
 - `mv` never overwrites a file: `info.nfo` becomes `info (2).nfo` when the folder already holds one.
 - Files whose name is not valid UTF-8 are never deleted nor moved: rtorrent cannot report such a
   name as is (XML-RPC may alter it, JSON-RPC fails), so they are only listed by `report`.

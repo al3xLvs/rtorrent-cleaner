@@ -320,6 +320,27 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testTellsTheTorrentsOutOfReachFromTheTorrentsWithMissingFiles(): void
+    {
+        $root = $this->createTree(['downloads/Kept/01.flac' => '01']);
+
+        $cleaner = $this->cleaner([
+            // Single-file torrent of a volume that is not mounted here.
+            ['AAA', 'movie.mkv', '/nonexistent/downloads', [['movie.mkv', 5]]],
+            // Multi-file torrent whose directory was deleted: its files are missing.
+            ['BBB', 'Deleted', $root.'/downloads/Deleted', [['01.flac', 2]], '', 1],
+            // Multi-file torrent of a volume that is not mounted here.
+            ['CCC', 'Elsewhere', '/nonexistent/downloads/Elsewhere', [['01.flac', 2]], '', 1],
+            ['DDD', 'Kept', $root.'/downloads/Kept', [['01.flac', 2], ['02.flac', 2]], '', 1]
+        ]);
+
+        $this->assertSame(['BBB', 'DDD'], array_keys($cleaner->getMissingFiles()));
+        $this->assertSame([
+            ['hash' => 'AAA', 'torrent' => 'movie.mkv', 'directory' => '/nonexistent/downloads'],
+            ['hash' => 'CCC', 'torrent' => 'Elsewhere', 'directory' => '/nonexistent/downloads/Elsewhere']
+        ], $cleaner->getUnreachableTorrents());
+    }
+
     public function testNeverListsTheTorrentFileThatRtorrentLoadedTheTorrentFrom(): void
     {
         $root = $this->createTree([
@@ -414,8 +435,8 @@ final class CleanerTest extends TestCase
     }
 
     /**
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string}> $torrents hash, name, directory, files, .torrent file
-     * @param array<string, string>                                                                 $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files, .torrent file, multi-file
+     * @param array<string, string>                                                                          $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
@@ -425,15 +446,15 @@ final class CleanerTest extends TestCase
     /**
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
      *
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string}> $torrents hash, name, directory, files, .torrent file
-     * @param array<string, string>                                                                 $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files, .torrent file, multi-file
+     * @param array<string, string>                                                                          $globals  results of the global commands
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {
         $rtorrent = $this->createStub(Rtorrent::class);
         $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals): mixed {
             if ($method === 'd.multicall2') {
-                return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? ''], $torrents);
+                return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? '', $torrent[5] ?? 0], $torrents);
             }
 
             if ($method === 'f.multicall') {

@@ -117,6 +117,27 @@ final class ReportCommand
             $console->writeln('> <fg=green>No missing files.</>');
         }
 
+        $unreachableTorrents = $cleaner->getUnreachableTorrents();
+
+        if ($unreachableTorrents !== []) {
+            $rows = [];
+            $i = 0;
+            foreach ($unreachableTorrents as $torrent) {
+                $rows[] = [
+                    ++$i,
+                    OutputFormatter::escape(Helpers::truncate($torrent['torrent'], 50)),
+                    OutputFormatter::escape(Helpers::truncate(Helpers::printable($torrent['directory']), 50))
+                ];
+            }
+
+            $console->writeln('');
+            $console->table(
+                ['', '<fg=yellow>'.count($unreachableTorrents).' torrents are out of reach</>', '<fg=yellow>Directory</>'],
+                $rows,
+                ['', new TableCell('their download directory does not exist here (check the volumes): their files are neither tracked nor missing', ['colspan' => 2])]
+            );
+        }
+
         $console->writeln(['', Helpers::summary($time->stop(), $cleaner)]);
 
         return Command::SUCCESS;

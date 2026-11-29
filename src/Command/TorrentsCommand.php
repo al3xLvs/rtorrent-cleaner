@@ -65,6 +65,12 @@ final class TorrentsCommand
             }
         }
 
+        $unreachableTorrents = count($cleaner->getUnreachableTorrents());
+
+        if ($unreachableTorrents > 0) {
+            $output->writeln(['', '> <fg=yellow>'.$unreachableTorrents.' torrents are out of reach: their download directory does not exist here (see the report command).</>']);
+        }
+
         $output->writeln(['', Helpers::summary($time->stop(), $cleaner)]);
 
         return Command::SUCCESS;

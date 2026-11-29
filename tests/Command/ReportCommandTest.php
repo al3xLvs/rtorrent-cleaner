@@ -42,6 +42,21 @@ final class ReportCommandTest extends CommandTestCase
         $this->assertStringContainsString($root.'/dl/orphan.txt', $display);
     }
 
+    public function testListsTheTorrentsOutOfReachApart(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $this->startRtorrent([
+            ['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]],
+            ['BBB', 'Elsewhere', '/nonexistent/volume/Elsewhere', [['01.flac', 2]], '', 1]
+        ]);
+
+        $display = $this->execute('report')->getDisplay();
+
+        $this->assertStringContainsString('No missing files.', $display);
+        $this->assertStringContainsString('1 torrents are out of reach', $display);
+        $this->assertStringContainsString('/nonexistent/volume/Elsewhere', $display);
+    }
+
     public function testDetectsTheProtocolUnlessRpcIsGiven(): void
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie']);

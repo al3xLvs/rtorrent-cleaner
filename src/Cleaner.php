@@ -16,6 +16,7 @@ use Symfony\Component\Finder\Finder;
  * @phpstan-type File array{absolute_path: string, size: int|float}
  * @phpstan-type MissingFile array{name: string, size: int|float}
  * @phpstan-type TorrentWithMissingFiles array{hash: string, torrent: string, files: non-empty-list<MissingFile>}
+ * @phpstan-type UnreachableTorrent array{hash: string, torrent: string, directory: string}
  */
 final class Cleaner
 {
@@ -31,6 +32,9 @@ final class Cleaner
 
     /** @var array<string, TorrentWithMissingFiles> by info-hash */
     private array $missingFiles = [];
+
+    /** @var list<UnreachableTorrent> */
+    private array $unreachableTorrents = [];
 
     /** @var array<string, true> real paths of the files of the torrents */
     private array $trackedPaths = [];
@@ -144,6 +148,17 @@ final class Cleaner
     public function getMissingFiles(): array
     {
         return $this->missingFiles;
+    }
+
+    /**
+     * Torrents whose download directory does not exist here (a volume that is not mounted, another
+     * machine): their files are neither tracked nor missing.
+     *
+     * @return list<UnreachableTorrent>
+     */
+    public function getUnreachableTorrents(): array
+    {
+        return $this->unreachableTorrents;
     }
 
     /**
@@ -266,7 +281,7 @@ final class Cleaner
 
     private function loadTorrents(): void
     {
-        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=']), 4, 'd.multicall2');
+        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=', 'd.is_multi_file=']), 5, 'd.multicall2');
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {
@@ -289,11 +304,19 @@ final class Cleaner
             $name = self::string($torrent[1], 'd.multicall2');
             $directory = $this->absolutePath(self::string($torrent[2], 'd.multicall2'), 'the torrent "'.$name.'"');
 
+            $this->trackTiedFile(self::string($torrent[3], 'd.multicall2'), $name);
+
+            // A multi-file torrent is stored in its own directory, inside the download directory.
+            if (!is_dir(self::flag($torrent[4], 'd.multicall2') ? dirname($directory) : $directory)) {
+                $this->unreachableTorrents[] = ['hash' => $hash, 'torrent' => $name, 'directory' => $directory];
+                $progressBar->advance();
+
+                continue;
+            }
+
             if (is_dir($directory)) {
                 $directories[] = $directory;
             }
-
-            $this->trackTiedFile(self::string($torrent[3], 'd.multicall2'), $name);
 
             foreach (self::rows($this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=']), 2, 'f.multicall') as $file) {
                 $path = self::string($file[0], 'f.multicall');
@@ -675,6 +698,15 @@ final class Cleaner
         }
 
         return $value;
+    }
+
+    private static function flag(mixed $value, string $method): bool
+    {
+        if (!is_int($value) && !is_bool($value)) {
+            throw new RpcException('Unexpected response of rtorrent to "'.$method.'": a boolean was expected, '.get_debug_type($value).' received.');
+        }
+
+        return (bool) $value;
     }
 
     private static function size(mixed $value, string $method): int|float
