@@ -147,6 +147,7 @@ final class RtorrentTest extends TestCase
             $this->assertSame('rtorrent returned an error to "d.name": invalid parameters: info-hash not found (code: -32602)', $e->getMessage());
             $this->assertSame('d.name', $e->getMethod());
             $this->assertSame(-32602, $e->getFaultCode());
+            $this->assertSame(0, $e->getCode(), 'the console turns the exception code into the exit status');
         }
     }
 
