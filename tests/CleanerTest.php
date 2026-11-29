@@ -320,6 +320,23 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testNeverListsTheTorrentFileThatRtorrentLoadedTheTorrentFrom(): void
+    {
+        $root = $this->createTree([
+            'downloads/movie.mkv'           => 'movie',
+            'downloads/watch/movie.torrent' => 'loaded by rtorrent',
+            'downloads/watch/new.torrent'   => 'not loaded yet'
+        ]);
+
+        // d.tied_to_file is reported as written in rtorrent.rc.
+        $cleaner = $this->cleaner(
+            [['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]], '~/watch/movie.torrent']],
+            ['system.env' => $root.'/downloads']
+        );
+
+        $this->assertSame([$root.'/downloads/watch/new.torrent'], $this->untracked($cleaner));
+    }
+
     public function testExcludesDirectoriesByNameRelativePathOrAbsolutePath(): void
     {
         $root = $this->createTree([
@@ -397,8 +414,8 @@ final class CleanerTest extends TestCase
     }
 
     /**
-     * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
-     * @param array<string, string>                                         $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string}> $torrents hash, name, directory, files, .torrent file
+     * @param array<string, string>                                                                 $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
@@ -408,15 +425,15 @@ final class CleanerTest extends TestCase
     /**
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
      *
-     * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
-     * @param array<string, string>                                         $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string}> $torrents hash, name, directory, files, .torrent file
+     * @param array<string, string>                                                                 $globals  results of the global commands
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {
         $rtorrent = $this->createStub(Rtorrent::class);
         $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals): mixed {
             if ($method === 'd.multicall2') {
-                return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2]], $torrents);
+                return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2], $torrent[4] ?? ''], $torrents);
             }
 
             if ($method === 'f.multicall') {

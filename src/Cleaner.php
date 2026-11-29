@@ -264,7 +264,7 @@ final class Cleaner
 
     private function loadTorrents(): void
     {
-        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'default', 'd.hash=', 'd.name=', 'd.directory=']), 3, 'd.multicall2');
+        $torrents = self::rows($this->rtorrent->call('d.multicall2', ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.tied_to_file=']), 4, 'd.multicall2');
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {
@@ -290,6 +290,8 @@ final class Cleaner
             if (is_dir($directory)) {
                 $directories[] = $directory;
             }
+
+            $this->trackTiedFile(self::string($torrent[3], 'd.multicall2'), $name);
 
             foreach (self::rows($this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=']), 2, 'f.multicall') as $file) {
                 $path = self::string($file[0], 'f.multicall');
@@ -319,6 +321,28 @@ final class Cleaner
         $this->directories = self::scanRoots($directories);
         $progressBar->setMessage('<fg=green>completed successfully!</>', 'status');
         $progressBar->finish();
+    }
+
+    /**
+     * The .torrent file that rtorrent loaded the torrent from, such as in a watched directory:
+     * it belongs to the torrent. Reported as written in rtorrent.rc ("~/watch/movie.torrent").
+     */
+    private function trackTiedFile(string $path, string $name): void
+    {
+        if ($path === '') {
+            return;
+        }
+
+        try {
+            $identity = self::identify($this->absolutePath($path, 'the .torrent file of "'.$name.'"'));
+        } catch (\RuntimeException) {
+            return;
+        }
+
+        if ($identity !== null) {
+            $this->trackedPaths[$identity[0]] = true;
+            $this->trackedInodes[$identity[1]] = true;
+        }
     }
 
     private function defaultDirectory(): string

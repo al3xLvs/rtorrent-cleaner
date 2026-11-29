@@ -172,6 +172,9 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
   the working directory of rtorrent, not the one of rtorrent-cleaner, and `~` against the home
   directory of rtorrent.
 - The session directory of rtorrent (`session.path`) is never scanned.
+- The `.torrent` file that rtorrent loaded a torrent from (`d.tied_to_file`, such as in a watched
+  directory) is never deleted nor moved. Exclude a watched directory with `--exclude-dirs` to also keep
+  the `.torrent` files not loaded yet, and the directory itself when it is empty.
 - `rm` and `mv` refuse to run when rtorrent has no torrent (a lost session would make every file
   look unnecessary). `report` still lists the files, with a warning.
 - `rm` asks before removing each empty directory (`--assume-yes` removes them without asking).

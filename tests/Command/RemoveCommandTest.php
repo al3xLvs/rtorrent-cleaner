@@ -19,6 +19,21 @@ final class RemoveCommandTest extends CommandTestCase
         $this->assertStringContainsString('> scanned: '.$root.'/downloads', $tester->getDisplay());
     }
 
+    public function testKeepsTheTorrentFilesOfAWatchedDirectoryThatRtorrentLoaded(): void
+    {
+        $root = $this->createTree([
+            'downloads/movie.mkv'           => 'movie',
+            'downloads/watch/movie.torrent' => 'loaded by rtorrent',
+            'downloads/watch/new.torrent'   => 'not loaded yet'
+        ]);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]], $root.'/downloads/watch/movie.torrent']]);
+
+        $this->execute('rm', ['--assume-yes' => true]);
+
+        $this->assertFileExists($root.'/downloads/watch/movie.torrent');
+        $this->assertFileDoesNotExist($root.'/downloads/watch/new.torrent', 'not loaded: exclude the watched directory to keep it');
+    }
+
     public function testRefusesToCleanAHomeDirectoryUnlessItIsAllowed(): void
     {
         $root = $this->createTree([
