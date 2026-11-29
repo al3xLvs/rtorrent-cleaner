@@ -148,6 +148,22 @@ and XML-RPC otherwise (older versions, or `network.rpc.use_jsonrpc.set = 0` in r
 rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
 ```
 
+### Safety
+
+- A file is tracked when rtorrent reaches it, whatever the spelling of its path in rtorrent
+  (`//`, `./`, symbolic links) or through a hard link.
+- Relative paths of rtorrent.rc (`directory.default` is `./` by default) are resolved against
+  the working directory of rtorrent, not the one of rtorrent-cleaner.
+- The session directory of rtorrent (`session.path`) is never scanned.
+- `rm` and `mv` refuse to run when rtorrent has no torrent (a lost session would make every file
+  look unnecessary). `report` still lists the files, with a warning.
+- `rm` asks before removing each empty directory (`--assume-yes` removes them without asking).
+  Hidden directories and the directories excluded with `--exclude-dirs` are never removed.
+- `mv` never overwrites a file: `info.nfo` becomes `info (2).nfo` when the folder already holds one.
+- Files whose name is not valid UTF-8 are never deleted nor moved: rtorrent cannot report such a
+  name as is (XML-RPC may alter it, JSON-RPC fails), so they are only listed by `report`.
+- `rm` and `mv` print each failure and exit with status 1.
+
 ## Usage with docker
 
 ### Environment variables
