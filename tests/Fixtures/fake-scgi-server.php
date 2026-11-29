@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * Fake rtorrent SCGI endpoint, run in its own process by Rtcleaner\Tests\FakeScgiServer.
  *
@@ -14,24 +16,15 @@
  * answers every connection: the result of "<method> <target>" or "<method>", else an error.
  */
 
-[, $dir, $listen] = $argv;
-
-$address = $listen === 'tcp' ? 'tcp://127.0.0.1:0' : 'unix://'.$listen;
-$server = stream_socket_server($address, $errorCode, $errorMessage);
-
-if ($server === false) {
-    fwrite(STDERR, "cannot listen on $address: $errorMessage\n");
-    exit(1);
-}
-
-echo 'ready '.($listen === 'tcp' ? 'tcp://'.stream_socket_get_name($server, false) : $address)."\n";
-
+/**
+ * @param resource $connection
+ */
 function readExactly($connection, int $length): string
 {
     $data = '';
 
     while (strlen($data) < $length) {
-        $chunk = fread($connection, $length - strlen($data));
+        $chunk = fread($connection, max(1, $length - strlen($data)));
 
         if ($chunk === false || $chunk === '') {
             throw new RuntimeException('connection closed while reading the request');
@@ -43,6 +36,11 @@ function readExactly($connection, int $length): string
     return $data;
 }
 
+/**
+ * @param resource $connection
+ *
+ * @return array{raw: string, headers: list<array{string, string}>, body: string}
+ */
 function readRequest($connection): array
 {
     $length = '';
@@ -60,50 +58,87 @@ function readRequest($connection): array
         $pairs[] = [$fields[$i], $fields[$i + 1]];
     }
 
-    $contentLength = (int) ($pairs[0][1] ?? 0);
-    $body = readExactly($connection, $contentLength);
+    $body = readExactly($connection, (int) ($pairs[0][1] ?? 0));
 
-    return [
-        'raw'     => base64_encode($length.':'.$headers.$separator.$body),
-        'headers' => $pairs,
-        'body'    => base64_encode($body)
-    ];
+    return ['raw' => $length.':'.$headers.$separator.$body, 'headers' => $pairs, 'body' => $body];
 }
 
-$responses = json_decode(file_get_contents($dir.'/responses.json'), true);
-$hanging = [];
+/**
+ * @param array{raw: string, headers: list<array{string, string}>, body: string} $request
+ */
+function logRequest(string $dir, array $request): void
+{
+    $line = ['raw' => base64_encode($request['raw']), 'headers' => $request['headers'], 'body' => base64_encode($request['body'])];
+    file_put_contents($dir.'/requests.jsonl', json_encode($line, JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
+}
 
-if (isset($responses['routes'])) {
+/**
+ * JSON-RPC response of the fake rtorrent to a request body.
+ *
+ * @param array<mixed> $routes
+ */
+function route(array $routes, string $body): string
+{
+    $call = json_decode($body, true);
+    $call = is_array($call) ? $call : [];
+    $method = isset($call['method']) && is_string($call['method']) ? $call['method'] : '';
+    $params = isset($call['params']) && is_array($call['params']) ? $call['params'] : [];
+    $target = isset($params[0]) && is_string($params[0]) ? $params[0] : '';
+    $id = isset($call['id']) && (is_int($call['id']) || is_string($call['id'])) ? $call['id'] : null;
+    $route = array_key_exists($method.' '.$target, $routes) ? $method.' '.$target : $method;
+    $response = array_key_exists($route, $routes)
+        ? ['jsonrpc' => '2.0', 'id' => $id, 'result' => $routes[$route]]
+        : ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => -32601, 'message' => 'method not found: '.$method]];
+    $json = json_encode($response, JSON_THROW_ON_ERROR);
+
+    return "Status: 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".strlen($json)."\r\n\r\n".$json;
+}
+
+$arguments = $_SERVER['argv'] ?? null;
+
+if (!is_array($arguments) || !isset($arguments[1], $arguments[2]) || !is_string($arguments[1]) || !is_string($arguments[2])) {
+    fwrite(STDERR, "usage: php fake-scgi-server.php <work dir> <tcp|unix socket path>\n");
+    exit(2);
+}
+
+[$dir, $listen] = [$arguments[1], $arguments[2]];
+$address = $listen === 'tcp' ? 'tcp://127.0.0.1:0' : 'unix://'.$listen;
+$server = stream_socket_server($address, $errorCode, $errorMessage);
+$json = file_get_contents($dir.'/responses.json');
+$config = $json === false ? null : json_decode($json, true);
+
+if ($server === false || !is_array($config)) {
+    fwrite(STDERR, "cannot listen on $address or read responses.json: $errorMessage\n");
+    exit(1);
+}
+
+echo 'ready '.($listen === 'tcp' ? 'tcp://'.stream_socket_get_name($server, false) : $address)."\n";
+
+if (isset($config['routes']) && is_array($config['routes'])) {
     while ($connection = @stream_socket_accept($server, 60)) {
         $request = readRequest($connection);
-        file_put_contents($dir.'/requests.jsonl', json_encode($request)."\n", FILE_APPEND);
-        $call = json_decode(base64_decode($request['body']), true);
-        $target = $call['params'][0] ?? '';
-        $route = array_key_exists($call['method'].' '.$target, $responses['routes']) ? $call['method'].' '.$target : $call['method'];
-        $body = json_encode(array_key_exists($route, $responses['routes'])
-            ? ['jsonrpc' => '2.0', 'id' => $call['id'], 'result' => $responses['routes'][$route]]
-            : ['jsonrpc' => '2.0', 'id' => $call['id'], 'error' => ['code' => -32601, 'message' => 'method not found: '.$call['method']]]);
-        fwrite($connection, "Status: 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body);
+        logRequest($dir, $request);
+        fwrite($connection, route($config['routes'], $request['body']));
         fclose($connection);
     }
 
-    exit;
+    exit(0);
 }
 
-foreach ($responses as $response) {
+$hanging = [];
+
+foreach ($config as $response) {
     $connection = @stream_socket_accept($server, 10);
 
-    if ($connection === false) {
+    if ($connection === false || !is_string($response)) {
         break;
     }
 
     try {
-        $request = readRequest($connection);
+        logRequest($dir, readRequest($connection));
     } catch (RuntimeException $e) {
-        $request = ['error' => $e->getMessage()];
+        file_put_contents($dir.'/requests.jsonl', json_encode(['error' => $e->getMessage()], JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
     }
-
-    file_put_contents($dir.'/requests.jsonl', json_encode($request)."\n", FILE_APPEND);
 
     if ($response === 'hang') {
         $hanging[] = $connection;

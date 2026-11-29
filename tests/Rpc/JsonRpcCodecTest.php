@@ -108,6 +108,9 @@ final class JsonRpcCodecTest extends TestCase
         $codec->decodeResponse('{"jsonrpc":"2.0","error":{"code":-32601,"message":"JSON-RPC not supported"},"id":null}');
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
     public static function invalidResponses(): iterable
     {
         yield 'empty body' => [''];

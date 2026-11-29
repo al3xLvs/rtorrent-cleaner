@@ -17,9 +17,9 @@ use Rtcleaner\Rtorrent;
  */
 final class RecordedResponsesTest extends TestCase
 {
-    private const MULTICALL = ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.size_bytes='];
+    private const array MULTICALL = ['', 'default', 'd.hash=', 'd.name=', 'd.directory=', 'd.size_bytes='];
 
-    private const TORRENTS = [
+    private const array TORRENTS = [
         ['5A545DBAA71FD4FEE9ED4D8494E0C3BCE5AADE4B', 'Multi & <Folder> été ✓', '/data/downloads/Multi & <Folder> été ✓', 33802],
         ['7B8B09ECB6356ABB1B66BE22E41D787804D63273', 'huge.iso', '/data/downloads', 5368709120],
         ['8ADA7242A044C5F024A5985D1FDEF6762C9F7E36', 'single.bin', '/data/downloads', 65536]
@@ -32,6 +32,9 @@ final class RecordedResponsesTest extends TestCase
         $this->server?->stop();
     }
 
+    /**
+     * @return iterable<string, array{string, Protocol}> version, protocol detected
+     */
     public static function versions(): iterable
     {
         yield '0.9.8 xmlrpc-c' => ['0.9.8', Protocol::Xml];
@@ -53,6 +56,9 @@ final class RecordedResponsesTest extends TestCase
         $this->assertSame($expected, $rtorrent->protocol());
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
     public static function backends(): iterable
     {
         foreach (self::versions() as $name => [$version]) {
@@ -111,13 +117,30 @@ final class RecordedResponsesTest extends TestCase
 
     private static function fixture(string $version, string $name): string
     {
-        return file_get_contents(__DIR__.'/Fixtures/rtorrent/'.$version.'/'.$name.'.txt');
+        $fixture = file_get_contents(__DIR__.'/Fixtures/rtorrent/'.$version.'/'.$name.'.txt');
+        self::assertIsString($fixture);
+
+        return $fixture;
     }
 
-    private static function sorted(array $torrents): array
+    /**
+     * The torrents of a d.multicall2 result, sorted by name.
+     *
+     * @return list<array<mixed>>
+     */
+    private static function sorted(mixed $torrents): array
     {
-        usort($torrents, fn (array $a, array $b) => strcmp($a[1], $b[1]));
+        self::assertIsArray($torrents);
+        $byName = [];
 
-        return $torrents;
+        foreach ($torrents as $torrent) {
+            self::assertIsArray($torrent);
+            self::assertIsString($torrent[1] ?? null);
+            $byName[$torrent[1]] = $torrent;
+        }
+
+        ksort($byName, SORT_STRING);
+
+        return array_values($byName);
     }
 }

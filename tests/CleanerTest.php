@@ -72,18 +72,11 @@ final class CleanerTest extends TestCase
             'downloads/orphan.txt'    => 'orphan',
             'elsewhere/precious.doc'  => 'not a download'
         ]);
-        $cwd = getcwd();
-        chdir($root.'/elsewhere');
-
-        try {
-            // directory.default is "./" by default: rtorrent then reports "." and "./<name>".
-            $cleaner = $this->cleaner([
-                ['AAA', 'single.mkv', '.', [['single.mkv', 6]]],
-                ['BBB', 'Album', './Album', [['01.flac', 2]]]
-            ], ['system.cwd' => $root.'/downloads']);
-        } finally {
-            chdir($cwd);
-        }
+        // Run from another directory: directory.default is "./" by default, rtorrent then reports "." and "./<name>".
+        $cleaner = self::inDirectory($root.'/elsewhere', fn (): Cleaner => $this->cleaner([
+            ['AAA', 'single.mkv', '.', [['single.mkv', 6]]],
+            ['BBB', 'Album', './Album', [['01.flac', 2]]]
+        ], ['system.cwd' => $root.'/downloads']));
 
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
     }
@@ -146,7 +139,7 @@ final class CleanerTest extends TestCase
         $output = new BufferedOutput();
         $rtorrent = $this->rtorrent([['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]]]);
 
-        $cleaner = new Cleaner($rtorrent, null, null, $output, [$root.'/downloads/old']);
+        $cleaner = new Cleaner($rtorrent, [], [], $output, [$root.'/downloads/old']);
 
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
     }
@@ -192,7 +185,7 @@ final class CleanerTest extends TestCase
         $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
 
         // mv into a parent of the download directory: the moved files land outside of the scan.
-        $cleaner = new Cleaner($rtorrent, null, null, new BufferedOutput(), [$root]);
+        $cleaner = new Cleaner($rtorrent, [], [], new BufferedOutput(), [$root]);
 
         $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
     }
@@ -208,11 +201,16 @@ final class CleanerTest extends TestCase
         ]);
         $cleaner = $this->cleaner([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
 
+        $operations = [
+            'removeFile' => fn (string $path) => $cleaner->removeFile($path),
+            'moveFile'   => fn (string $path) => $cleaner->moveFile($path, $root.'/old')
+        ];
+
         foreach ([$root.'/downloads/movie.mkv', $root.'/elsewhere/file.txt', $root.'/downloads/missing.txt', $root.'/downloads/../downloads/orphan.txt'] as $path) {
-            foreach (['removeFile', 'moveFile'] as $operation) {
+            foreach ($operations as $name => $operation) {
                 try {
-                    $cleaner->$operation($path, $root.'/old');
-                    $this->fail($operation.'('.$path.') must be refused.');
+                    $operation($path);
+                    $this->fail($name.'('.$path.') must be refused.');
                 } catch (\RuntimeException $e) {
                     $this->assertStringContainsString('is not a file found unnecessary by this scan', $e->getMessage());
                 }
@@ -241,7 +239,7 @@ final class CleanerTest extends TestCase
         symlink($root.'/downloads/a/d', $root.'/downloads/link');
         $rtorrent = $this->rtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]], ['session.path' => $root.'/downloads/session']);
 
-        $cleaner = new Cleaner($rtorrent, null, ['keep'], new BufferedOutput());
+        $cleaner = new Cleaner($rtorrent, [], ['keep'], new BufferedOutput());
 
         $this->assertSame(
             [$root.'/downloads/a/b/c', $root.'/downloads/a/b', $root.'/downloads/a/d', $root.'/downloads/Album', $root.'/downloads/a'],
@@ -271,21 +269,25 @@ final class CleanerTest extends TestCase
 
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
+     * @param array<string, string>                                        $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
-        return new Cleaner($this->rtorrent($torrents, $globals), null, null, new BufferedOutput());
+        return new Cleaner($this->rtorrent($torrents, $globals), [], [], new BufferedOutput());
     }
 
     /**
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
+     *
+     * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
+     * @param array<string, string>                                        $globals  results of the global commands
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {
         $rtorrent = $this->createStub(Rtorrent::class);
-        $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals) {
+        $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals): mixed {
             if ($method === 'd.multicall2') {
-                return array_map(fn (array $torrent) => array_slice($torrent, 0, 3), $torrents);
+                return array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2]], $torrents);
             }
 
             if ($method === 'f.multicall') {
@@ -310,6 +312,9 @@ final class CleanerTest extends TestCase
         return $rtorrent;
     }
 
+    /**
+     * @return list<string>
+     */
     private function untracked(Cleaner $cleaner): array
     {
         return array_column($cleaner->getFilesNotTracked(), 'absolute_path');

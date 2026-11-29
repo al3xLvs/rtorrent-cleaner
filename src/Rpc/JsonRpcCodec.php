@@ -15,16 +15,22 @@ final class JsonRpcCodec implements Codec
 {
     private int $id = 0;
 
+    #[\Override]
     public function protocol(): Protocol
     {
         return Protocol::Json;
     }
 
+    #[\Override]
     public function contentType(): string
     {
         return 'application/json';
     }
 
+    /**
+     * @param array<mixed> $params any array: sent as a list
+     */
+    #[\Override]
     public function encodeRequest(string $method, array $params): string
     {
         $request = [
@@ -41,6 +47,7 @@ final class JsonRpcCodec implements Codec
         }
     }
 
+    #[\Override]
     public function decodeResponse(string $body): mixed
     {
         try {
@@ -83,8 +90,10 @@ final class JsonRpcCodec implements Codec
             return $value;
         }
 
-        if (self::isBinary($value)) {
-            return implode('', array_map('chr', $value['bytes']));
+        $binary = self::binary($value);
+
+        if ($binary !== null) {
+            return $binary;
         }
 
         foreach ($value as $key => $item) {
@@ -96,22 +105,29 @@ final class JsonRpcCodec implements Codec
         return $value;
     }
 
-    private static function isBinary(array $value): bool
+    /**
+     * @param array<mixed> $value
+     */
+    private static function binary(array $value): ?string
     {
-        if (count($value) !== 2 || !array_key_exists('bytes', $value) || !array_key_exists('subtype', $value)) {
-            return false;
+        if (count($value) !== 2 || !array_key_exists('subtype', $value) || !($value['subtype'] === null || is_int($value['subtype']))) {
+            return null;
         }
 
-        if (!is_array($value['bytes']) || !array_is_list($value['bytes']) || !($value['subtype'] === null || is_int($value['subtype']))) {
-            return false;
+        if (!isset($value['bytes']) || !is_array($value['bytes']) || !array_is_list($value['bytes'])) {
+            return null;
         }
+
+        $string = '';
 
         foreach ($value['bytes'] as $byte) {
             if (!is_int($byte) || $byte < 0 || $byte > 255) {
-                return false;
+                return null;
             }
+
+            $string .= chr($byte);
         }
 
-        return true;
+        return $string;
     }
 }

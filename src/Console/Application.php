@@ -14,8 +14,8 @@ use Symfony\Component\Console\Application as BaseApplication;
 
 final class Application extends BaseApplication
 {
-    public const NAME = 'rtorrent-cleaner';
-    public const VERSION = '0.9.8';
+    public const string NAME = 'rtorrent-cleaner';
+    public const string VERSION = '0.9.8';
 
     public function __construct()
     {

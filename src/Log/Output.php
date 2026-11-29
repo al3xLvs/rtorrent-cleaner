@@ -15,7 +15,7 @@ use Symfony\Component\Console\Output\StreamOutput;
  */
 final class Output
 {
-    private const DEFAULT_FILE = 'rtorrent-cleaner.log';
+    private const string DEFAULT_FILE = 'rtorrent-cleaner.log';
 
     private readonly ?StreamOutput $log;
 

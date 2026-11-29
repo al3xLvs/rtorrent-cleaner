@@ -26,13 +26,14 @@ abstract class CommandTestCase extends TestCase
 
     /**
      * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
+     * @param array<string, mixed>                                         $globals  results of the other commands
      */
     protected function startRtorrent(array $torrents, array $globals = []): void
     {
         $routes = $globals + [
             'system.client_version' => '0.16.17',
             'session.path'          => '',
-            'd.multicall2'          => array_map(fn (array $torrent) => array_slice($torrent, 0, 3), $torrents)
+            'd.multicall2'          => array_map(fn (array $torrent): array => [$torrent[0], $torrent[1], $torrent[2]], $torrents)
         ];
 
         foreach ($torrents as [$hash, , , $files]) {
@@ -49,18 +50,33 @@ abstract class CommandTestCase extends TestCase
      */
     protected function calledMethods(): array
     {
-        return array_map(fn (array $request) => json_decode($request['body'], true)['method'], $this->rtorrent->requests());
+        $methods = [];
+
+        foreach ($this->rtorrent()->requests() as $request) {
+            $call = json_decode($request['body'], true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($call);
+            self::assertIsString($call['method'] ?? null);
+            $methods[] = $call['method'];
+        }
+
+        return $methods;
     }
 
     /**
-     * @param list<string> $answers answers to the questions, in order
+     * @param array<string, mixed> $input   arguments and options
+     * @param list<string>         $answers answers to the questions, in order
      */
     protected function execute(string $command, array $input = [], array $answers = []): CommandTester
     {
         $tester = new CommandTester((new Application())->find($command));
         $tester->setInputs($answers);
-        $tester->execute(['scgi' => $this->rtorrent->scgiArgument()] + $input, ['interactive' => $answers !== [], 'decorated' => false]);
+        $tester->execute(['scgi' => $this->rtorrent()->scgiArgument()] + $input, ['interactive' => $answers !== [], 'decorated' => false]);
 
         return $tester;
+    }
+
+    private function rtorrent(): FakeScgiServer
+    {
+        return $this->rtorrent ?? throw new \LogicException('startRtorrent() was not called.');
     }
 }

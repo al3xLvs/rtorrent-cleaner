@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rtcleaner\Console\Input;
 
-use Rtcleaner\Helpers;
 use Rtcleaner\Rpc\Protocol;
 use Rtcleaner\Rtorrent;
 use Symfony\Component\Console\Attribute\Argument;
@@ -23,8 +22,6 @@ final class Connection
 
     public function rtorrent(): Rtorrent
     {
-        $scgi = Helpers::scgiArgument($this->scgi);
-
-        return Rtorrent::connect($scgi['hostname'], $scgi['port'], $this->rpc);
+        return Rtorrent::connect($this->scgi, $this->rpc);
     }
 }

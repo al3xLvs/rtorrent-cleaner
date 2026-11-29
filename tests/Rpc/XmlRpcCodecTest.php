@@ -69,9 +69,12 @@ final class XmlRpcCodecTest extends TestCase
 
         $document = new \DOMDocument();
         $this->assertTrue($document->loadXML($xml), 'the request is well-formed XML');
-        $this->assertSame("line\r\nbreak", $document->getElementsByTagName('string')->item(1)->textContent);
+        $this->assertSame("line\r\nbreak", $document->getElementsByTagName('string')->item(1)?->textContent);
     }
 
+    /**
+     * @return iterable<string, array{mixed}>
+     */
     public static function invalidParameters(): iterable
     {
         yield 'invalid UTF-8' => ["caf\xE9"];
@@ -185,6 +188,9 @@ final class XmlRpcCodecTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
     public static function invalidResponses(): iterable
     {
         $wrap = fn (string $value) => '<methodResponse><params><param><value>'.$value.'</value></param></params></methodResponse>';

@@ -13,6 +13,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 final class DefaultCommand extends ListCommand
 {
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $output->writeln([

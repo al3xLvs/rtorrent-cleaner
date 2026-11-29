@@ -21,8 +21,24 @@ final class ScgiTransportTest extends TestCase
 
     public function testBuildsTheAddressFromTheScgiArgument(): void
     {
-        $this->assertSame('tcp://127.0.0.1:5000', ScgiTransport::fromHostAndPort('127.0.0.1', '5000')->getAddress());
-        $this->assertSame('unix:///run/rtorrent/rpc.socket', ScgiTransport::fromHostAndPort('/run/rtorrent/rpc.socket', -1)->getAddress());
+        $this->assertSame('tcp://127.0.0.1:5000', ScgiTransport::fromAddress('127.0.0.1:5000')->getAddress());
+        $this->assertSame('tcp://rtorrent:5000', ScgiTransport::fromAddress('rtorrent:5000')->getAddress());
+        $this->assertSame('tcp://[::1]:5000', ScgiTransport::fromAddress('[::1]:5000')->getAddress());
+        $this->assertSame('unix:///run/rtorrent/rpc.socket', ScgiTransport::fromAddress('/run/rtorrent/rpc.socket')->getAddress());
+        $this->assertSame('unix://./rpc:1.socket', ScgiTransport::fromAddress('./rpc:1.socket')->getAddress());
+        $this->assertSame('unix://rpc.socket', ScgiTransport::fromAddress('rpc.socket')->getAddress());
+    }
+
+    public function testRejectsAnInvalidPort(): void
+    {
+        foreach (['localhost:', 'localhost:http', 'localhost:99999', ':5000'] as $address) {
+            try {
+                ScgiTransport::fromAddress($address);
+                $this->fail($address.' must be rejected.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('Invalid SCGI address "'.$address.'"', $e->getMessage());
+            }
+        }
     }
 
     public function testSendsAnScgiRequestAndReturnsTheBody(): void
@@ -117,9 +133,7 @@ final class ScgiTransportTest extends TestCase
 
     public function testFailsToConnectWhenNothingListens(): void
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0');
-        $address = 'tcp://'.stream_socket_get_name($socket, false);
-        fclose($socket);
+        $address = FakeScgiServer::unusedAddress();
 
         $this->expectException(ConnectionException::class);
         $this->expectExceptionMessage('Unable to connect to rtorrent ('.$address.')');
@@ -131,7 +145,7 @@ final class ScgiTransportTest extends TestCase
     {
         $this->expectException(ConnectionException::class);
 
-        ScgiTransport::fromHostAndPort(sys_get_temp_dir().'/rtc-missing.socket', -1)->request('<b/>', 'text/xml');
+        ScgiTransport::fromAddress(sys_get_temp_dir().'/rtc-missing.socket')->request('<b/>', 'text/xml');
     }
 
     public function testTimesOutWhenRtorrentDoesNotAnswer(): void

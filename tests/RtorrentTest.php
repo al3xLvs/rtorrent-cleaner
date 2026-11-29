@@ -14,7 +14,7 @@ use Rtcleaner\Rtorrent;
 final class RtorrentTest extends TestCase
 {
     // Answer of rtorrent < 0.15.2 to a JSON-RPC request: its XML-RPC parser rejects the body.
-    private const XML_PARSE_FAULT = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<methodResponse>\r\n<fault>\r\n<value><struct>\r\n"
+    private const string XML_PARSE_FAULT = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<methodResponse>\r\n<fault>\r\n<value><struct>\r\n"
         ."<member><name>faultCode</name>\r\n<value><i4>-503</i4></value></member>\r\n"
         ."<member><name>faultString</name>\r\n<value><string>XML-RPC parse error</string></value></member>\r\n"
         ."</struct></value>\r\n</fault>\r\n</methodResponse>\r\n";
@@ -86,9 +86,7 @@ final class RtorrentTest extends TestCase
 
     public function testDoesNotFallBackWhenRtorrentCannotBeReached(): void
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0');
-        $address = 'tcp://'.stream_socket_get_name($socket, false);
-        fclose($socket);
+        $address = FakeScgiServer::unusedAddress();
 
         $this->expectException(ConnectionException::class);
 
@@ -153,6 +151,8 @@ final class RtorrentTest extends TestCase
 
     private function client(Protocol $protocol): Rtorrent
     {
+        self::assertNotNull($this->server);
+
         return new Rtorrent(new ScgiTransport($this->server->address), $protocol);
     }
 

@@ -21,6 +21,8 @@ interface Codec
     public function contentType(): string;
 
     /**
+     * @param list<mixed> $params
+     *
      * @throws \InvalidArgumentException when a parameter cannot be encoded
      */
     public function encodeRequest(string $method, array $params): string;

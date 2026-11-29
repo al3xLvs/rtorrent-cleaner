@@ -9,7 +9,7 @@ namespace Rtcleaner\Rpc;
  *
  * One connection per request: rtorrent closes it once the response is written.
  */
-final class ScgiTransport
+final readonly class ScgiTransport
 {
     /**
      * @param string $address        stream address: "tcp://host:port" or "unix:///path/to/rpc.socket"
@@ -17,18 +17,34 @@ final class ScgiTransport
      * @param float  $timeout        seconds without activity before a read or a write is abandoned
      */
     public function __construct(
-        private readonly string $address,
-        private readonly float $connectTimeout = 10.0,
-        private readonly float $timeout = 60.0
+        private string $address,
+        private float $connectTimeout = 10.0,
+        private float $timeout = 60.0
     ) {
     }
 
     /**
-     * @param int|string $port the SCGI port, or -1 when $host is the path of a socket file
+     * @param string $address "host:port" ("[::1]:5000" for IPv6), or the path of a socket file
+     *
+     * @throws \InvalidArgumentException when the port is not valid
      */
-    public static function fromHostAndPort(string $host, int|string $port): self
+    public static function fromAddress(string $address): self
     {
-        return new self((int) $port === -1 ? 'unix://'.$host : 'tcp://'.$host.':'.$port);
+        $separator = strrpos($address, ':');
+
+        // network.scgi.open_local: "/run/rtorrent/rpc.socket", "./rpc.socket" or "rpc.socket".
+        if ($separator === false || str_contains($address, '/')) {
+            return new self('unix://'.$address);
+        }
+
+        $host = substr($address, 0, $separator);
+        $port = substr($address, $separator + 1);
+
+        if ($host === '' || preg_match('/^\d{1,5}$/', $port) !== 1 || (int) $port > 65535) {
+            throw new \InvalidArgumentException('Invalid SCGI address "'.$address.'": expected host:port or the path of a socket file.');
+        }
+
+        return new self('tcp://'.$host.':'.$port);
     }
 
     public function getAddress(): string
@@ -136,8 +152,8 @@ final class ScgiTransport
         $body = (string) substr($response, $end + $separatorLength);
         $headers = [];
 
-        foreach (preg_split('/\r?\n/', substr($response, 0, $end)) as $line) {
-            $parts = explode(':', $line, 2);
+        foreach (explode("\n", substr($response, 0, $end)) as $line) {
+            $parts = explode(':', rtrim($line, "\r"), 2);
 
             if (count($parts) !== 2) {
                 throw new RpcException('Malformed response from rtorrent ('.$this->address.'): invalid SCGI header "'.$line.'".');

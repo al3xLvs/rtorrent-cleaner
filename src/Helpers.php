@@ -1,24 +1,40 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner;
 
+use Rtcleaner\Log\Output;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\StopwatchEvent;
 
-class Helpers
+/**
+ * Formatting for the console.
+ */
+final class Helpers
 {
-    public static function truncate($text, $maxChars = 100, $separator = '...')
+    private const array UNITS = ['o', 'ko', 'Mo', 'Go', 'To', 'Po', 'Eo', 'Zo', 'Yo'];
+
+    /**
+     * Keeps the start and the end of a long text: "/data/downloads/a...b/movie.mkv".
+     */
+    public static function truncate(string $text, int $maxChars = 100, string $separator = '...'): string
     {
-        if (($length = strlen($text)) > $maxChars) {
-            return substr_replace($text, $separator, $maxChars / 2, $length - $maxChars);
+        $length = mb_strlen($text, 'UTF-8');
+
+        if ($length <= $maxChars) {
+            return $text;
         }
 
-        return $text;
+        $start = intdiv($maxChars, 2);
+
+        return mb_substr($text, 0, $start, 'UTF-8').$separator.mb_substr($text, $length - ($maxChars - $start), null, 'UTF-8');
     }
 
     /**
      * Escapes the bytes that are not valid UTF-8, for display: "caf\xE9.txt".
      */
-    public static function printable($path)
+    public static function printable(string $path): string
     {
         if (Paths::isUtf8($path)) {
             return $path;
@@ -26,72 +42,39 @@ class Helpers
 
         return preg_replace_callback(
             '/([\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})|(.)/s',
-            fn ($match) => ($match[2] ?? '') !== '' ? sprintf('\\x%02X', ord($match[2])) : $match[1],
+            fn (array $match): string => ($match[2] ?? '') !== '' ? sprintf('\x%02X', ord($match[2])) : $match[1],
             $path
-        );
+        ) ?? $path;
     }
 
-    public static function convertFileSize($octets, $round = 0)
+    public static function convertFileSize(int|float $octets, int $round = 0): string
     {
-        if ($octets === 0) {
-            return 0;
+        if ($octets <= 0) {
+            return '0';
         }
 
-        $unit = ['o', 'ko', 'Mo', 'Go', 'To', 'Po', 'Eo', 'Zo', 'Yo'];
-        for ($i = 0; $octets >= 1024; $i++) {
+        for ($unit = 0; $octets >= 1024 && $unit < count(self::UNITS) - 1; $unit++) {
             $octets /= 1024;
         }
 
-        return round($octets, $round).' '.$unit[$i];
+        return round($octets, $round).' '.self::UNITS[$unit];
     }
 
-    public static function humanTime($ms)
+    public static function humanTime(int|float $milliseconds): string
     {
-        $humanTime = '';
-        $sec = (int) $ms / 1000;
-        $min = floor($sec / 60);
-        $sec = floor($sec - $min * 60);
-        $ms = floor($ms - ($min * 60000) - ($sec * 1000));
+        $milliseconds = (int) floor($milliseconds);
+        $minutes = intdiv($milliseconds, 60000);
+        $seconds = intdiv($milliseconds % 60000, 1000);
 
-        if ($min > 0) {
-            $humanTime = $min.'min ';
-        }
-
-        if ($sec > 0) {
-            $humanTime .= $sec.'sec ';
-        }
-
-        $humanTime .= $ms.'ms';
-
-        return $humanTime;
+        return ($minutes > 0 ? $minutes.'min ' : '').($seconds > 0 ? $seconds.'sec ' : '').($milliseconds % 1000).'ms';
     }
 
-    public static function title($title, $output)
+    public static function title(string $title, OutputInterface|Output $output): void
     {
-        $dash = '';
-        $characters = iconv_strlen(preg_replace('#<fg=[a-z]+>(.*)<\/>#', '$1', $title)) + 2;
-        for ($i = 0; $i < $characters; $i++) {
-            $dash .= '─';
-        }
+        $text = preg_replace('#<fg=[a-z]+>(.*)</>#', '$1', $title) ?? $title;
+        $dashes = str_repeat('─', mb_strlen($text, 'UTF-8') + 2);
 
-        $top = '┌'.$dash.'┐';
-        $bottom = '└'.$dash.'┘';
-
-        return $output->writeln([$top, '│ '.$title.' │', $bottom]);
-    }
-
-    public static function scgiArgument($string)
-    {
-        $string = explode(':', $string);
-
-        if (!isset($string[1])) {
-            $string[1] = -1;
-        }
-
-        return [
-            'hostname' => $string[0],
-            'port'     => $string[1]
-        ];
+        $output->writeln(['┌'.$dashes.'┐', '│ '.$title.' │', '└'.$dashes.'┘']);
     }
 
     /**
@@ -100,7 +83,7 @@ class Helpers
     public static function summary(StopwatchEvent $event, Cleaner $cleaner): string
     {
         return '> time: '.self::humanTime($event->getDuration())
-            .', torrents: '.$cleaner->getnumTorrents()
+            .', torrents: '.$cleaner->getNumTorrents()
             .', free: '.self::convertFileSize($cleaner->getFreeDiskSpace(), 2)
             .', date: '.date('d/m/Y H:i:s');
     }
@@ -111,11 +94,11 @@ class Helpers
     public static function stringify(mixed $value): string
     {
         return match (true) {
-            is_string($value)                 => self::printable($value),
-            is_bool($value)                   => $value ? 'true' : 'false',
+            is_string($value)                  => self::printable($value),
+            is_bool($value)                    => $value ? 'true' : 'false',
             is_int($value) || is_float($value) => (string) $value,
-            $value === null                   => 'null',
-            default                           => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+            $value === null                    => 'null',
+            default                            => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
         };
     }
 }

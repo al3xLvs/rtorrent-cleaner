@@ -7,7 +7,7 @@ namespace Rtcleaner\Rpc;
 /**
  * rtorrent answered the call with an error (XML-RPC fault or JSON-RPC error).
  */
-class FaultException extends RpcException
+final class FaultException extends RpcException
 {
     public function __construct(
         private readonly string $faultString,

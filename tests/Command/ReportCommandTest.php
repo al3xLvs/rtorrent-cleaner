@@ -34,17 +34,20 @@ final class ReportCommandTest extends CommandTestCase
     {
         $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/orphan.txt' => 'orphan']);
         $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
-        $cwd = getcwd();
-        chdir($root);
-
-        try {
+        self::inDirectory($root, function () use ($root): void {
             $this->execute('report', ['--log' => null]);
             $this->execute('report', ['--log' => $root.'/custom.log']);
-        } finally {
-            chdir($cwd);
-        }
+        });
 
-        $this->assertStringContainsString($root.'/downloads/orphan.txt', (string) file_get_contents($root.'/rtorrent-cleaner.log'), '--log without value');
-        $this->assertStringContainsString($root.'/downloads/orphan.txt', (string) file_get_contents($root.'/custom.log'));
+        $this->assertStringContainsString($root.'/downloads/orphan.txt', self::read($root.'/rtorrent-cleaner.log'), '--log without value');
+        $this->assertStringContainsString($root.'/downloads/orphan.txt', self::read($root.'/custom.log'));
+    }
+
+    private static function read(string $file): string
+    {
+        $content = file_get_contents($file);
+        self::assertIsString($content, $file.' is missing');
+
+        return $content;
     }
 }

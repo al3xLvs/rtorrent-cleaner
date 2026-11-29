@@ -32,15 +32,15 @@ class Rtorrent
     }
 
     /**
-     * @param int|string $port the SCGI port, or -1 when $host is the path of a socket file
+     * @param string $address "host:port", or the path of a socket file
      */
-    public static function connect(string $host, int|string $port, Protocol $protocol = Protocol::Auto): self
+    public static function connect(string $address, Protocol $protocol = Protocol::Auto): self
     {
-        return new self(ScgiTransport::fromHostAndPort($host, $port), $protocol);
+        return new self(ScgiTransport::fromAddress($address), $protocol);
     }
 
     /**
-     * @param array $params the first parameter is the target: info-hash, or '' for global commands
+     * @param list<mixed> $params the first parameter is the target: info-hash, or '' for global commands
      *
      * @throws FaultException       when rtorrent answers with an error
      * @throws ConnectionException  when rtorrent cannot be reached
@@ -83,6 +83,9 @@ class Rtorrent
         }
     }
 
+    /**
+     * @param list<mixed> $params
+     */
     private function send(Codec $codec, string $method, array $params): mixed
     {
         $body = $this->transport->request($codec->encodeRequest($method, $params), $codec->contentType());

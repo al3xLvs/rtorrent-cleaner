@@ -12,16 +12,22 @@ namespace Rtcleaner\Rpc;
  */
 final class XmlRpcCodec implements Codec
 {
+    #[\Override]
     public function protocol(): Protocol
     {
         return Protocol::Xml;
     }
 
+    #[\Override]
     public function contentType(): string
     {
         return 'text/xml';
     }
 
+    /**
+     * @param list<mixed> $params
+     */
+    #[\Override]
     public function encodeRequest(string $method, array $params): string
     {
         $xml = '<?xml version="1.0" encoding="UTF-8"?><methodCall><methodName>'.self::escape($method).'</methodName><params>';
@@ -33,6 +39,7 @@ final class XmlRpcCodec implements Codec
         return $xml.'</params></methodCall>';
     }
 
+    #[\Override]
     public function decodeResponse(string $body): mixed
     {
         $root = self::load($body)->documentElement;
@@ -201,6 +208,9 @@ final class XmlRpcCodec implements Codec
         return $decoded;
     }
 
+    /**
+     * @return list<mixed>
+     */
     private static function decodeArray(\DOMElement $array): array
     {
         $items = [];
@@ -218,6 +228,9 @@ final class XmlRpcCodec implements Codec
         return $items;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private static function decodeStruct(\DOMElement $struct): array
     {
         $members = [];

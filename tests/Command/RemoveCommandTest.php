@@ -131,6 +131,8 @@ final class RemoveCommandTest extends CommandTestCase
 
     /**
      * A download directory with one tracked file and the given empty directories.
+     *
+     * @param list<string> $directories
      */
     private function createDirectories(array $directories): string
     {

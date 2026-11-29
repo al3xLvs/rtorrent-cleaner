@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rtcleaner\Tests;
 
+use PHPUnit\Framework\Attributes\After;
+
 /**
  * Creates file trees in a temporary directory removed after each test.
  */
@@ -22,7 +24,9 @@ trait TemporaryDirectory
             $directory = sys_get_temp_dir().'/rtc-test-'.bin2hex(random_bytes(4));
             mkdir($directory);
             // Canonical: on macOS, the temporary directory is behind the /var -> /private/var link.
-            $this->temporaryDirectory = realpath($directory);
+            $canonical = realpath($directory);
+            self::assertIsString($canonical);
+            $this->temporaryDirectory = $canonical;
         }
 
         foreach ($files as $path => $content) {
@@ -38,28 +42,53 @@ trait TemporaryDirectory
         return $this->temporaryDirectory;
     }
 
-    #[\PHPUnit\Framework\Attributes\After]
+    #[After]
     protected function removeTemporaryDirectory(): void
     {
-        if ($this->temporaryDirectory === null) {
+        if ($this->temporaryDirectory !== null) {
+            self::remove($this->temporaryDirectory);
+            $this->temporaryDirectory = null;
+        }
+    }
+
+    private static function remove(string $path): void
+    {
+        if (!is_dir($path) || is_link($path)) {
+            unlink($path);
+
             return;
         }
 
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->temporaryDirectory, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST
-        );
+        chmod($path, 0755);
+        $entries = scandir($path);
+        self::assertIsArray($entries);
 
-        foreach ($iterator as $entry) {
-            if ($entry->isDir() && !$entry->isLink()) {
-                chmod($entry->getPathname(), 0755);
-                rmdir($entry->getPathname());
-            } else {
-                unlink($entry->getPathname());
-            }
+        foreach (array_diff($entries, ['.', '..']) as $entry) {
+            self::remove($path.'/'.$entry);
         }
 
-        rmdir($this->temporaryDirectory);
-        $this->temporaryDirectory = null;
+        rmdir($path);
+    }
+
+    /**
+     * Restores the working directory once $code has run in $directory.
+     *
+     * @template T
+     *
+     * @param callable(): T $code
+     *
+     * @return T
+     */
+    protected static function inDirectory(string $directory, callable $code): mixed
+    {
+        $cwd = getcwd();
+        self::assertIsString($cwd);
+        chdir($directory);
+
+        try {
+            return $code();
+        } finally {
+            chdir($cwd);
+        }
     }
 }
