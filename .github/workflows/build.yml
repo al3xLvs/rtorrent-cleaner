@@ -4,37 +4,141 @@ on:
   push:
     branches:
       - master
+    tags:
+      - '*'
+  pull_request:
   schedule:
+    # Monthly, so that the image gets the security updates of Alpine.
     - cron: '0 19 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  tests:
+    name: tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, iconv, json, libxml, mbstring
+          coverage: none
+          tools: composer
+
+      - run: composer validate --strict
+      - run: composer install --no-interaction --no-progress
+      - run: composer test
+      - run: composer analyse
+
+  phar:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
-      -
-        name: Checkout
-        uses: actions/checkout@v2
-      -
-        name: Set up QEMU
-        uses: docker/setup-qemu-action@v1
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
         with:
-          platforms: all
-      -
-        name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v1
-        with:
-          version: latest
-      -
-        name: Dockerhub login
-        env:
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-        run: echo "${DOCKER_PASSWORD}" | docker login --username "${DOCKER_USERNAME}" --password-stdin
-      -
-        name: Run Buildx
+          php-version: '8.4'
+          coverage: none
+          tools: composer
+
+      - run: composer install --no-dev --no-interaction --no-progress
+
+      - name: Check that the tag is the version of the application
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          docker buildx build \
-          --pull \
-          --push \
-          --platform linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64 \
-          --tag magicalex/rtorrent-cleaner:latest .
+          version="$(php bin/rtorrent-cleaner --version --no-ansi)"
+          if [ "$version" != "rtorrent-cleaner version ${GITHUB_REF_NAME}" ]; then
+            echo "::error::${version}, but the tag is ${GITHUB_REF_NAME}: update Application::VERSION."
+            exit 1
+          fi
+
+      - run: composer build
+      - run: php rtorrent-cleaner.phar --version
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rtorrent-cleaner.phar
+          path: rtorrent-cleaner.phar
+          if-no-files-found: error
+
+  docker:
+    needs: phar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: magicalex/rtorrent-cleaner
+          # latest follows master; a tag such as 1.0.0 also publishes 1.0.0 and 1.0.
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Build for linux/amd64
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          pull: true
+          load: true
+          tags: rtorrent-cleaner:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: docker run --rm rtorrent-cleaner:test --version
+
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build for every platform${{ github.event_name != 'pull_request' && ' and push' || '' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [phar, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: rtorrent-cleaner.phar
+
+      - run: sha256sum rtorrent-cleaner.phar > rtorrent-cleaner.phar.sha256
+
+      - name: Publish the release with the phar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          rtorrent-cleaner.phar rtorrent-cleaner.phar.sha256
+          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
