@@ -369,6 +369,7 @@ git clone https://github.com/al3xLvs/rtorrent-cleaner.git
 cd rtorrent-cleaner
 composer install --no-dev
 composer build
+php tools/smoke-test.php rtorrent-cleaner.phar  # report and rm against a fake rtorrent
 ```
 
 ## Release

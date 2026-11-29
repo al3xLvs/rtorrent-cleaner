@@ -82,6 +82,9 @@ jobs:
       - run: composer build
       - run: php rtorrent-cleaner.phar --version
 
+      - name: Smoke test (report and rm against a fake rtorrent, in JSON-RPC and XML-RPC)
+        run: php tools/smoke-test.php rtorrent-cleaner.phar
+
       - uses: actions/upload-artifact@v7
         with:
           name: rtorrent-cleaner.phar
