@@ -1,5 +1,4 @@
 vendor
-*.lock
 *.phar
 .phpunit.result.cache
 .phpunit.cache
