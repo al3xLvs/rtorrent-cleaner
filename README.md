@@ -197,6 +197,16 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
 | **PHP_MEMORY_LIMIT** | Memory limit directive of php | *optional* | 128M
 | **PHP_TIMEZONE** | Timezone directive of php | *optional* | UTC
 
+### User
+
+The image runs as an unprivileged user (UID and GID 1000). To delete or move the files of rtorrent
+and to connect to its socket, run it as the user of rtorrent with `--user`: for example
+`--user "$(id -u):$(id -g)"` when you run rtorrent, or the `PUID:PGID` of the container of rtorrent.
+`--user 0:0` runs it as root.
+
+The working directory of the container cannot be written and disappears with it: give `--log` a path
+in a volume, such as `-v /var/log/rtorrent-cleaner:/log` and `--log=/log/rtorrent-cleaner.log`.
+
 Info: change `<container_name>` by the name of your container of rtorrent  
 Info: change `</home/user/downloads>` by your downloads folder  
 Info: change `</data/downloads>` by `directory.default` of rtorrent. See your file rtorrent.rc
