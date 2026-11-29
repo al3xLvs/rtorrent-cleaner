@@ -56,7 +56,7 @@ final class TorrentsCommand
                     $output->writeln('torrent: <fg=yellow>'.$name.'</> was deleted without the data');
                 } elseif ($answer === 'redownload') {
                     $cleaner->redownload($torrent['hash']);
-                    $output->writeln('torrent: <fg=yellow>'.$name.'</> download has been launched');
+                    $output->writeln('torrent: <fg=yellow>'.$name.'</> has been restarted: rtorrent checks its files, then downloads the missing ones');
                 } elseif ($answer === 'quit') {
                     break;
                 } else {

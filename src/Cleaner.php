@@ -260,6 +260,8 @@ final class Cleaner
         $this->rtorrent->call('d.close', [$hash]);
         $this->rtorrent->call('f.multicall', [$hash, '', 'f.set_create_queued=0', 'f.set_resize_queued=0']);
         $this->rtorrent->call('d.check_hash', [$hash]);
+        // Once checked, rtorrent resumes a torrent only when it is started (d.state = 1).
+        $this->rtorrent->call('d.start', [$hash]);
     }
 
     private function loadTorrents(): void
