@@ -1,0 +1,26 @@
+version: 2
+
+updates:
+  # composer.lock pins the dependencies: their fixes only come with these updates. Composer
+  # resolves them for PHP 8.4.1 (config.platform.php in composer.json).
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      symfony:
+        patterns:
+          - symfony/*
+      development:
+        dependency-type: development
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  # Base images of the Dockerfile: php:8.4-cli-alpine, composer/composer:2-bin and alpine:3.24.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
