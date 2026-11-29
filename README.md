@@ -165,7 +165,8 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
 - A file is tracked when rtorrent reaches it, whatever the spelling of its path in rtorrent
   (`//`, `./`, symbolic links) or through a hard link.
 - Relative paths of rtorrent.rc (`directory.default` is `./` by default) are resolved against
-  the working directory of rtorrent, not the one of rtorrent-cleaner.
+  the working directory of rtorrent, not the one of rtorrent-cleaner, and `~` against the home
+  directory of rtorrent.
 - The session directory of rtorrent (`session.path`) is never scanned.
 - `rm` and `mv` refuse to run when rtorrent has no torrent (a lost session would make every file
   look unnecessary). `report` still lists the files, with a warning.

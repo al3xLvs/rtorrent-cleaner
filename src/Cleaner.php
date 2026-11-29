@@ -20,6 +20,7 @@ use Symfony\Component\Finder\Finder;
 final class Cleaner
 {
     private ?string $rtorrentCwd = null;
+    private ?string $rtorrentHome = null;
     private int $numTorrents = 0;
 
     /** @var non-empty-list<string> canonical directories to scan */
@@ -388,13 +389,18 @@ final class Cleaner
     }
 
     /**
-     * rtorrent reports relative paths when they are relative in rtorrent.rc: directory.default
-     * is "./" by default. They are relative to the working directory of rtorrent, not to ours.
+     * rtorrent reports some paths as written in rtorrent.rc (directory.default, d.tied_to_file) and
+     * expands them itself when it uses them. Relative paths (directory.default is "./" by default)
+     * are relative to the working directory of rtorrent, not to ours, and "~" is its home directory.
      */
     private function absolutePath(string $path, string $context): string
     {
         if (Paths::isAbsolute($path)) {
             return $path;
+        }
+
+        if ($path === '~' || str_starts_with($path, '~/')) {
+            return Paths::join($this->rtorrentHome($path, $context), substr($path, 2));
         }
 
         if ($this->rtorrentCwd === null) {
@@ -412,6 +418,25 @@ final class Cleaner
         }
 
         return Paths::join($this->rtorrentCwd, $path);
+    }
+
+    private function rtorrentHome(string $path, string $context): string
+    {
+        if ($this->rtorrentHome === null) {
+            try {
+                $home = self::string($this->rtorrent->call('system.env', ['', 'HOME']), 'system.env');
+            } catch (FaultException) {
+                $home = '';
+            }
+
+            if (!Paths::isAbsolute($home)) {
+                throw new \RuntimeException('rtorrent reports the path "'.$path.'" for '.$context.' and its home directory is unknown: use absolute paths in rtorrent.rc (directory.default).');
+            }
+
+            $this->rtorrentHome = $home;
+        }
+
+        return $this->rtorrentHome;
     }
 
     private function finder(): Finder

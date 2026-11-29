@@ -91,6 +91,27 @@ final class CleanerTest extends TestCase
         $this->cleaner([['AAA', 'single.mkv', '.', [['single.mkv', 6]]]]);
     }
 
+    public function testExpandsTheHomeDirectoryOfRtorrent(): void
+    {
+        $root = $this->createTree(['home/rtorrent/downloads/orphan.txt' => 'orphan']);
+
+        // directory.default is reported as written in rtorrent.rc, such as "~/downloads".
+        $cleaner = $this->cleaner([], ['directory.default' => '~/downloads', 'system.env' => $root.'/home/rtorrent']);
+
+        $this->assertSame([$root.'/home/rtorrent/downloads'], $cleaner->getScannedDirectories());
+        $this->assertSame([$root.'/home/rtorrent/downloads/orphan.txt'], $this->untracked($cleaner));
+    }
+
+    public function testRefusesPathsInTheHomeOfRtorrentWhenItIsUnknown(): void
+    {
+        $this->createTree(['downloads/orphan.txt' => 'orphan']);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('rtorrent reports the path "~/downloads" for directory.default and its home directory is unknown');
+
+        $this->cleaner([], ['directory.default' => '~/downloads']);
+    }
+
     public function testRefusesToScanTheWholeFilesystem(): void
     {
         $this->expectException(\RuntimeException::class);
