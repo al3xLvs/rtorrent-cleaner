@@ -29,7 +29,8 @@
     "symfony/polyfill-mbstring": "^1.33"
   },
   "require-dev": {
-    "phpunit/phpunit": "^13.4"
+    "phpunit/phpunit": "^13.4",
+    "phpstan/phpstan": "^2.3"
   },
   "config": {
   },
@@ -48,6 +49,7 @@
   ],
   "scripts": {
     "test": "phpunit",
+    "analyse": "phpstan analyse",
     "build": [
       "rm -f box.phar",
       "wget https://github.com/humbug/box/releases/download/3.9.1/box.phar",
@@ -67,6 +69,7 @@
   },
   "scripts-descriptions": {
     "test": "Run the test suite",
+    "analyse": "Run the static analysis (PHPStan, max level)",
     "build": "Build php phar archives for rtorrent-cleaner"
   }
 }
