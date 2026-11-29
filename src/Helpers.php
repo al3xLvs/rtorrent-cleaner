@@ -65,21 +65,6 @@ class Helpers
         return $output->writeln([$top, '│ '.$title.' │', $bottom]);
     }
 
-    public static function getParentFolder($array)
-    {
-        sort($array);
-        $directories = [];
-
-        foreach ($array as $value) {
-            $test_path = preg_replace('#\/([^\/]+)$#', '', $value);
-            if (!in_array($test_path, $directories)) {
-                $directories[] = $value;
-            }
-        }
-
-        return array_unique($directories);
-    }
-
     public static function scgiArgument($string)
     {
         $string = explode(':', $string);

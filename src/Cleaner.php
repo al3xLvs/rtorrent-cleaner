@@ -2,6 +2,7 @@
 
 namespace Rtcleaner;
 
+use Rtcleaner\Rpc\FaultException;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
@@ -12,19 +13,26 @@ class Cleaner
     protected $excludeFiles;
     protected $excludeDirectories;
     protected $rtorrent;
-    protected $directories;
+    protected $rtorrentCwd;
+    protected $directories = [];
+    protected $protectedPaths = [];
     protected $numTorrents;
-    protected $localFileData;
     protected $missingFileData;
     protected $rtorrentFileData;
+    protected $trackedPaths = [];
+    protected $trackedInodes = [];
+    protected $untrackedFileData;
 
-    public function __construct(Rtorrent $rtorrent, $excludeFiles, $excludeDirectories, OutputInterface $output)
+    /**
+     * @param array $protectedPaths directories never scanned, in addition to the session directory of rtorrent
+     */
+    public function __construct(Rtorrent $rtorrent, $excludeFiles, $excludeDirectories, OutputInterface $output, array $protectedPaths = [])
     {
         $this->output = $output;
         $this->excludeFiles = $excludeFiles;
         $this->excludeDirectories = $excludeDirectories;
         $this->rtorrent = $rtorrent;
-        $this->getFileListFromRtorrent()->getFileListFromDisk();
+        $this->getFileListFromRtorrent()->protect($protectedPaths)->getFileListFromDisk();
     }
 
     protected function getFileListFromRtorrent()
@@ -35,11 +43,12 @@ class Cleaner
         $this->rtorrentFileData = [];
 
         if ($this->numTorrents === 0) {
-            $this->directories[] = $this->rtorrent->call('directory.default');
+            $this->directories = $this->scanRoots([$this->absolutePath($this->rtorrent->call('directory.default'), 'directory.default')]);
 
             return $this;
         }
 
+        $directories = [];
         $progressBar = new ProgressBar($this->output, $this->numTorrents);
         $progressBar->setFormat(PHP_EOL.' %bar% %percent%%'.PHP_EOL.' remaining time: %remaining%'.PHP_EOL.' status: %status%'.PHP_EOL);
         $progressBar->setMessage('recovering the files list from rtorrent...', 'status');
@@ -48,32 +57,38 @@ class Cleaner
         $progressBar->setProgressCharacter('<fg=green>█</>');
         $progressBar->start();
 
-        foreach ($torrents as $torrent) {
-            if (is_dir($torrent[2])) {
-                $this->directories[] = $torrent[2];
+        foreach ($torrents as [$hash, $name, $directory]) {
+            $directory = $this->absolutePath($directory, 'the torrent "'.$name.'"');
+
+            if (is_dir($directory)) {
+                $directories[] = $directory;
             }
 
-            $files = $this->rtorrent->call('f.multicall', [$torrent[0], '', 'f.path=', 'f.size_bytes=']);
+            $files = $this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=']);
 
             // Sizes are integers, or floats on 32-bit PHP above 2 GiB: no (int) cast, it would truncate them.
-            foreach ($files as $file) {
-                if (is_file($torrent[2].'/'.$file[0])) {
+            foreach ($files as [$path, $size]) {
+                $identity = self::identify(Paths::join($directory, $path));
+
+                if ($identity !== null) {
+                    $this->trackedPaths[$identity[0]] = true;
+                    $this->trackedInodes[$identity[1]] = true;
                     $this->rtorrentFileData[] = [
-                        'absolute_path' => $torrent[2].'/'.$file[0],
-                        'size'          => $file[1]
+                        'absolute_path' => Paths::join($directory, $path),
+                        'size'          => $size
                     ];
                 } else {
-                    if (array_key_exists($torrent[0], $this->missingFileData)) {
-                        $this->missingFileData[$torrent[0]]['files'][] = [
-                            'name' => $file[0],
-                            'size' => $file[1]
+                    if (array_key_exists($hash, $this->missingFileData)) {
+                        $this->missingFileData[$hash]['files'][] = [
+                            'name' => $path,
+                            'size' => $size
                         ];
                     } else {
-                        $this->missingFileData[$torrent[0]] = [
-                            'hash'     => $torrent[0],
-                            'torrent'  => $torrent[1],
+                        $this->missingFileData[$hash] = [
+                            'hash'     => $hash,
+                            'torrent'  => $name,
                             'files'    => [
-                                ['name' => $file[0], 'size' => $file[1]]
+                                ['name' => $path, 'size' => $size]
                             ]
                         ];
                     }
@@ -83,9 +98,35 @@ class Cleaner
             $progressBar->advance(1);
         }
 
-        $this->directories = Helpers::getParentFolder($this->directories);
+        $this->directories = $this->scanRoots($directories);
         $progressBar->setMessage('<fg=green>completed successfully!</>', 'status');
         $progressBar->finish();
+
+        return $this;
+    }
+
+    /**
+     * Never scan the session directory of rtorrent: its files are not tracked by any torrent.
+     */
+    protected function protect(array $paths)
+    {
+        try {
+            $session = $this->rtorrent->call('session.path');
+        } catch (FaultException $e) {
+            $session = '';
+        }
+
+        if (is_string($session) && $session !== '') {
+            $paths[] = $this->absolutePath($session, 'session.path');
+        }
+
+        foreach ($paths as $path) {
+            $realPath = realpath($path);
+
+            if ($realPath !== false) {
+                $this->protectedPaths[] = $realPath;
+            }
+        }
 
         return $this;
     }
@@ -96,8 +137,82 @@ class Cleaner
             throw new \Exception('The files are not able to be reached locally.');
         }
 
-        $this->localFileData = [];
-        $finder = (new Finder())->in($this->directories)->ignoreDotFiles(false)->files();
+        $this->untrackedFileData = [];
+
+        foreach ($this->finder()->files() as $file) {
+            $identity = self::identify($file->getPathname());
+
+            // A file is tracked when rtorrent reaches it, whatever the spelling of the path
+            // (symbolic links, "//", "./"): same real path, or same inode (hard links).
+            if ($identity === null || isset($this->trackedPaths[$identity[0]]) || isset($this->trackedInodes[$identity[1]])) {
+                continue;
+            }
+
+            $this->untrackedFileData[] = [
+                'absolute_path' => $file->getPathname(),
+                'size'          => $file->getSize()
+            ];
+        }
+
+        usort($this->untrackedFileData, fn ($a, $b) => strcmp($a['absolute_path'], $b['absolute_path']));
+
+        return $this;
+    }
+
+    /**
+     * rtorrent reports relative paths when they are relative in rtorrent.rc: directory.default
+     * is "./" by default. They are relative to the working directory of rtorrent, not to ours.
+     */
+    protected function absolutePath($path, $context)
+    {
+        if (Paths::isAbsolute($path)) {
+            return $path;
+        }
+
+        if ($this->rtorrentCwd === null) {
+            try {
+                $cwd = $this->rtorrent->call('system.cwd');
+            } catch (FaultException $e) {
+                $cwd = '';
+            }
+
+            if (!is_string($cwd) || !Paths::isAbsolute($cwd)) {
+                throw new \RuntimeException('rtorrent reports the relative path "'.$path.'" for '.$context.' and its working directory is unknown: use absolute paths in rtorrent.rc (directory.default, session.path).');
+            }
+
+            $this->rtorrentCwd = $cwd;
+        }
+
+        return Paths::join($this->rtorrentCwd, $path);
+    }
+
+    /**
+     * Canonical directories to scan, without duplicates nor nested directories.
+     */
+    protected function scanRoots(array $directories)
+    {
+        $roots = [];
+
+        foreach ($directories as $directory) {
+            $realPath = realpath($directory);
+
+            if ($realPath === false || !is_dir($realPath)) {
+                continue;
+            }
+
+            if ($realPath === '/') {
+                throw new \RuntimeException('rtorrent reports "/" as a download directory: refusing to scan the whole filesystem.');
+            }
+
+            $roots[] = $realPath;
+        }
+
+        return Paths::topMost($roots);
+    }
+
+    protected function finder()
+    {
+        $finder = (new Finder())->in($this->directories)->ignoreDotFiles(false);
 
         if ($this->excludeDirectories !== null) {
             foreach ($this->excludeDirectories as $dir) {
@@ -111,14 +226,38 @@ class Cleaner
             }
         }
 
-        foreach ($finder as $file) {
-            $this->localFileData[] = [
-                'absolute_path' => $file->getPathname(),
-                'size'          => $file->getSize()
-            ];
+        if ($this->protectedPaths !== []) {
+            $finder->filter(fn (\SplFileInfo $file) => !$this->isProtected($file->getPathname()));
         }
 
-        return $this;
+        return $finder;
+    }
+
+    protected function isProtected($path)
+    {
+        foreach ($this->protectedPaths as $protectedPath) {
+            if (Paths::isWithin($path, $protectedPath)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Real path and "device:inode" of an existing regular file, null otherwise.
+     */
+    protected static function identify($path)
+    {
+        $realPath = realpath($path);
+
+        if ($realPath === false || !is_file($realPath)) {
+            return null;
+        }
+
+        $stat = stat($realPath);
+
+        return $stat === false ? null : [$realPath, $stat['dev'].':'.$stat['ino']];
     }
 
     public function getFreeDiskSpace()
@@ -138,27 +277,17 @@ class Cleaner
 
     public function getFilesNotTracked()
     {
-        $output = [];
-        $array_local = array_column($this->localFileData, 'absolute_path');
-        $array_rtorrent = array_column($this->rtorrentFileData, 'absolute_path');
-        $diff = array_diff($array_local, $array_rtorrent);
-
-        foreach ($diff as $absolute_path) {
-            foreach ($this->localFileData as $value_local) {
-                if ($absolute_path === $value_local['absolute_path']) {
-                    $output[] = $value_local;
-                    break;
-                }
-            }
-        }
-
-        return $output;
+        return $this->untrackedFileData;
     }
 
     public function getEmptyDirectory()
     {
         $emptyDirectory = [];
         $finder = (new Finder())->in($this->directories)->directories();
+
+        if ($this->protectedPaths !== []) {
+            $finder->filter(fn (\SplFileInfo $dir) => !$this->isProtected($dir->getPathname()));
+        }
 
         foreach ($finder as $dir) {
             $isEmpty = true;

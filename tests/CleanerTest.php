@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rtcleaner\Tests;
+
+use PHPUnit\Framework\TestCase;
+use Rtcleaner\Cleaner;
+use Rtcleaner\Rpc\FaultException;
+use Rtcleaner\Rtorrent;
+use Symfony\Component\Console\Output\BufferedOutput;
+
+final class CleanerTest extends TestCase
+{
+    use TemporaryDirectory;
+
+    public function testListsTheFilesThatNoTorrentTracks(): void
+    {
+        $root = $this->createTree([
+            'downloads/single.mkv'         => 'single',
+            'downloads/orphan.txt'         => 'orphan',
+            'downloads/Album/01.flac'      => '01',
+            'downloads/Album/cover.jpg'    => 'cover, not in the torrent'
+        ]);
+        $cleaner = $this->cleaner([
+            ['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]],
+            ['BBB', 'Album', $root.'/downloads/Album', [['01.flac', 2], ['02.flac', 2]]]
+        ]);
+
+        $this->assertSame([$root.'/downloads/Album/cover.jpg', $root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+        $this->assertSame([['name' => '02.flac', 'size' => 2]], $cleaner->getMissingFiles()['BBB']['files']);
+        $this->assertSame(2, $cleaner->getnumTorrents());
+    }
+
+    public function testRecognizesTrackedFilesWhateverTheSpellingOfTheirPath(): void
+    {
+        $root = $this->createTree([
+            'downloads/a.mkv'     => 'a',
+            'downloads/b.mkv'     => 'b',
+            'downloads/c/c.mkv'   => 'c',
+            'downloads/d.mkv'     => 'd',
+            'downloads/orphan'    => 'orphan'
+        ]);
+        symlink($root.'/downloads', $root.'/link');
+
+        // Same directory spelled four ways: rtorrent keeps "//" and the paths of rtorrent.rc as written.
+        $cleaner = $this->cleaner([
+            ['AAA', 'a.mkv', $root.'/downloads', [['a.mkv', 1]]],
+            ['BBB', 'b.mkv', $root.'//downloads', [['b.mkv', 1]]],
+            ['CCC', 'c', $root.'/downloads/./c/../c', [['c.mkv', 1]]],
+            ['DDD', 'd.mkv', $root.'/link', [['d.mkv', 1]]]
+        ]);
+
+        $this->assertSame([$root.'/downloads/orphan'], $this->untracked($cleaner));
+    }
+
+    public function testConsidersAHardLinkOfATrackedFileAsTracked(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        link($root.'/downloads/movie.mkv', $root.'/downloads/movie-hardlink.mkv');
+
+        $cleaner = $this->cleaner([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $this->assertSame([], $this->untracked($cleaner));
+    }
+
+    public function testResolvesRelativePathsAgainstTheWorkingDirectoryOfRtorrent(): void
+    {
+        $root = $this->createTree([
+            'downloads/single.mkv'    => 'single',
+            'downloads/Album/01.flac' => '01',
+            'downloads/orphan.txt'    => 'orphan',
+            'elsewhere/precious.doc'  => 'not a download'
+        ]);
+        $cwd = getcwd();
+        chdir($root.'/elsewhere');
+
+        try {
+            // directory.default is "./" by default: rtorrent then reports "." and "./<name>".
+            $cleaner = $this->cleaner([
+                ['AAA', 'single.mkv', '.', [['single.mkv', 6]]],
+                ['BBB', 'Album', './Album', [['01.flac', 2]]]
+            ], ['system.cwd' => $root.'/downloads']);
+        } finally {
+            chdir($cwd);
+        }
+
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+    }
+
+    public function testRefusesRelativePathsWhenTheWorkingDirectoryOfRtorrentIsUnknown(): void
+    {
+        $this->createTree(['downloads/single.mkv' => 'single']);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('rtorrent reports the relative path "." for the torrent "single.mkv"');
+
+        $this->cleaner([['AAA', 'single.mkv', '.', [['single.mkv', 6]]]]);
+    }
+
+    public function testRefusesToScanTheWholeFilesystem(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('refusing to scan the whole filesystem');
+
+        $this->cleaner([['AAA', 'weird', '/', []]]);
+    }
+
+    public function testScansNestedDownloadDirectoriesOnce(): void
+    {
+        $root = $this->createTree([
+            'downloads/single.mkv'             => 'single',
+            'downloads/series/S01/e01.mkv'     => 'e01',
+            'downloads/series/S01/orphan.nfo'  => 'orphan',
+            'downloads/orphan.txt'             => 'orphan'
+        ]);
+        $cleaner = $this->cleaner([
+            ['BBB', 'S01', $root.'/downloads/series/S01', [['e01.mkv', 3]]],
+            ['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]]
+        ]);
+
+        $this->assertSame([$root.'/downloads/orphan.txt', $root.'/downloads/series/S01/orphan.nfo'], $this->untracked($cleaner));
+    }
+
+    public function testNeverListsTheSessionDirectoryOfRtorrent(): void
+    {
+        $root = $this->createTree([
+            'downloads/single.mkv'                => 'single',
+            'downloads/session/AAA.torrent'       => 'torrent',
+            'downloads/session/AAA.torrent.rtorrent' => 'state',
+            'downloads/orphan.txt'                => 'orphan'
+        ]);
+        $torrents = [['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]]];
+
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($this->cleaner($torrents, ['session.path' => $root.'/downloads/session/'])));
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($this->cleaner($torrents, ['session.path' => './session/', 'system.cwd' => $root.'/downloads'])));
+    }
+
+    public function testNeverListsTheProtectedPaths(): void
+    {
+        $root = $this->createTree([
+            'downloads/single.mkv'       => 'single',
+            'downloads/old/moved.txt'    => 'moved by a previous run',
+            'downloads/orphan.txt'       => 'orphan'
+        ]);
+        $output = new BufferedOutput();
+        $rtorrent = $this->rtorrent([['AAA', 'single.mkv', $root.'/downloads', [['single.mkv', 6]]]]);
+
+        $cleaner = new Cleaner($rtorrent, null, null, $output, [$root.'/downloads/old']);
+
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+    }
+
+    public function testScansTheDefaultDirectoryWhenRtorrentHasNoTorrent(): void
+    {
+        $root = $this->createTree(['downloads/orphan.txt' => 'orphan']);
+
+        $cleaner = $this->cleaner([], ['directory.default' => './', 'system.cwd' => $root.'/downloads']);
+
+        $this->assertSame(0, $cleaner->getnumTorrents());
+        $this->assertSame([$root.'/downloads/orphan.txt'], $this->untracked($cleaner));
+    }
+
+    /**
+     * @param list<array{string, string, string, list<array{string, int}>}> $torrents hash, name, directory, files
+     */
+    private function cleaner(array $torrents, array $globals = []): Cleaner
+    {
+        return new Cleaner($this->rtorrent($torrents, $globals), null, null, new BufferedOutput());
+    }
+
+    /**
+     * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
+     */
+    private function rtorrent(array $torrents, array $globals = []): Rtorrent
+    {
+        $rtorrent = $this->createMock(Rtorrent::class);
+        $rtorrent->method('call')->willReturnCallback(function (string $method, array $params = []) use ($torrents, $globals) {
+            if ($method === 'd.multicall2') {
+                return array_map(fn (array $torrent) => array_slice($torrent, 0, 3), $torrents);
+            }
+
+            if ($method === 'f.multicall') {
+                foreach ($torrents as [$hash, , , $files]) {
+                    if ($hash === $params[0]) {
+                        return $files;
+                    }
+                }
+            }
+
+            if (array_key_exists($method, $globals)) {
+                return $globals[$method];
+            }
+
+            if ($method === 'session.path') {
+                return '';
+            }
+
+            throw new FaultException('method not found: '.$method, -32601);
+        });
+
+        return $rtorrent;
+    }
+
+    private function untracked(Cleaner $cleaner): array
+    {
+        return array_column($cleaner->getFilesNotTracked(), 'absolute_path');
+    }
+}
