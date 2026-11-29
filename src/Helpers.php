@@ -2,8 +2,7 @@
 
 namespace Rtcleaner;
 
-use Rtcleaner\Rpc\Protocol;
-use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Stopwatch\StopwatchEvent;
 
 class Helpers
 {
@@ -95,10 +94,28 @@ class Helpers
         ];
     }
 
-    public static function rtorrent(InputInterface $input)
+    /**
+     * Last line of the commands: duration, number of torrents, free space and date.
+     */
+    public static function summary(StopwatchEvent $event, Cleaner $cleaner): string
     {
-        $scgi = self::scgiArgument($input->getArgument('scgi'));
+        return '> time: '.self::humanTime($event->getDuration())
+            .', torrents: '.$cleaner->getnumTorrents()
+            .', free: '.self::convertFileSize($cleaner->getFreeDiskSpace(), 2)
+            .', date: '.date('d/m/Y H:i:s');
+    }
 
-        return Rtorrent::connect($scgi['hostname'], $scgi['port'], Protocol::fromOption($input->getOption('rpc')));
+    /**
+     * Any value returned by rtorrent, for display.
+     */
+    public static function stringify(mixed $value): string
+    {
+        return match (true) {
+            is_string($value)                 => self::printable($value),
+            is_bool($value)                   => $value ? 'true' : 'false',
+            is_int($value) || is_float($value) => (string) $value,
+            $value === null                   => 'null',
+            default                           => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+        };
     }
 }

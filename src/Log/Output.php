@@ -1,52 +1,71 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner\Log;
 
 use Symfony\Component\Console\Helper\Table;
+use Symfony\Component\Console\Helper\TableCell;
 use Symfony\Component\Console\Helper\TableSeparator;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
 
-class Output
+/**
+ * Writes to the console and, with --log, appends the same lines to a log file.
+ */
+final class Output
 {
-    protected $output;
-    protected $log = false;
+    private const DEFAULT_FILE = 'rtorrent-cleaner.log';
 
-    public function __construct(OutputInterface $output, $log)
+    private readonly ?StreamOutput $log;
+
+    /**
+     * @param bool|string $log false: no log, true: rtorrent-cleaner.log in the working directory, or the path of the log file
+     */
+    public function __construct(private readonly OutputInterface $output, bool|string $log)
     {
-        $this->output = $output;
+        $this->log = $log === false ? null : new StreamOutput(self::open($log === true ? self::DEFAULT_FILE : $log));
+    }
 
-        if ($log === null) {
-            $this->log = new StreamOutput(fopen('rtorrent-cleaner.log', 'a'));
-        } elseif ($log !== false) {
-            $this->log = new StreamOutput(fopen($log, 'a'));
+    /**
+     * @param string|iterable<string> $messages
+     */
+    public function writeln(string|iterable $messages): void
+    {
+        $this->output->writeln($messages);
+        $this->log?->writeln($messages);
+    }
+
+    /**
+     * @param list<string>                     $header
+     * @param list<list<int|string|TableCell>> $rows
+     * @param list<string|TableCell>           $footer
+     */
+    public function table(array $header, array $rows, array $footer): void
+    {
+        foreach ([$this->output, $this->log] as $output) {
+            if ($output !== null) {
+                (new Table($output))
+                    ->setHeaders($header)
+                    ->setRows($rows)
+                    ->addRow(new TableSeparator())
+                    ->addRow($footer)
+                    ->render();
+            }
         }
     }
 
-    public function writeln($data)
+    /**
+     * @return resource
+     */
+    private static function open(string $path)
     {
-        $this->output->writeln($data);
+        $stream = @fopen($path, 'a');
 
-        if ($this->log !== false) {
-            $this->log->writeln($data);
+        if ($stream === false) {
+            throw new \RuntimeException('Unable to open the log file "'.$path.'".');
         }
-    }
 
-    public function table($header, $rows, $footer)
-    {
-        (new Table($this->output))
-            ->setHeaders($header)
-            ->setRows($rows)
-            ->addRow(new TableSeparator())
-            ->addRow($footer)
-            ->render();
-
-        if ($this->log !== false) {
-            (new Table($this->log))->setHeaders($header)
-                ->setRows($rows)
-                ->addRow(new TableSeparator())
-                ->addRow($footer)
-                ->render();
-        }
+        return $stream;
     }
 }

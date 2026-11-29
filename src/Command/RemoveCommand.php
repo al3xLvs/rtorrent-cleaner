@@ -1,91 +1,62 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner\Command;
 
 use Rtcleaner\Cleaner;
+use Rtcleaner\Console\Input\Connection;
+use Rtcleaner\Console\Input\Exclusions;
 use Rtcleaner\Helpers;
 use Rtcleaner\Log\Output;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\MapInput;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Console\Input\InputArgument;
+use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Stopwatch\Stopwatch;
 
-class RemoveCommand extends Command
+#[AsCommand(
+    name: 'rm',
+    description: 'Delete your unnecessary files in your download folder',
+    help: 'Command rm for delete your unnecessary files in your download folder'
+)]
+final class RemoveCommand
 {
-    protected function configure(): void
-    {
-        $this
-            ->setName('rm')
-            ->setDescription('Delete your unnecessary files in your download folder')
-            ->setHelp('Command rm for delete your unnecessary files in your download folder')
-            ->addArgument(
-                'scgi',
-                InputArgument::REQUIRED,
-                'Set the scgi hostname:port or socket file of rtorrent'
-            )
-            ->addOption(
-                'exclude-files',
-                'f',
-                InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Excludes files with a pattern'
-            )
-            ->addOption(
-                'exclude-dirs',
-                'd',
-                InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Excludes directories, must be relative to the default rtorrent directory'
-            )
-            ->addOption(
-                'log',
-                'l',
-                InputOption::VALUE_OPTIONAL,
-                'Log output console in a file',
-                false
-            )
-            ->addOption(
-                'assume-yes',
-                'y',
-                InputOption::VALUE_NONE,
-                'Delete all the files without confirmation'
-            );
-    }
-
-    protected function execute(InputInterface $input, OutputInterface $output): int
-    {
+    public function __invoke(
+        InputInterface $input,
+        OutputInterface $output,
+        #[MapInput] Connection $connection,
+        #[MapInput] Exclusions $exclusions,
+        #[Option('Log output console in a file', shortcut: 'l')] bool|string $log = false,
+        #[Option('Delete all the files without confirmation', shortcut: 'y')] bool $assumeYes = false
+    ): int {
         $time = (new Stopwatch())->start('rm');
-        $console = new Output($output, $input->getOption('log'));
+        $console = new Output($output, $log);
         Helpers::title('rtorrent-cleaner - rm', $console);
 
-        $cleaner = new Cleaner(
-            Helpers::rtorrent($input),
-            $input->getOption('exclude-files'),
-            $input->getOption('exclude-dirs'),
-            $output
-        );
-
+        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output);
         $cleaner->assertTorrentsLoaded();
+
         $quit = false;
         $failures = 0;
+        $helper = new QuestionHelper();
         $filesNotTracked = $cleaner->getFilesNotTracked();
-        $nbFileNotTracked = count($filesNotTracked);
-        $helper = $this->getHelper('question');
 
-        if ($nbFileNotTracked === 0) {
+        if ($filesNotTracked === []) {
             $console->writeln(['', '> <fg=green>No files to remove.</>']);
         } else {
-            $console->writeln(['', '> '.$nbFileNotTracked.' unnecessary files to delete.']);
+            $console->writeln(['', '> '.count($filesNotTracked).' unnecessary files to delete.']);
             foreach ($filesNotTracked as $file) {
                 $viewFile = OutputFormatter::escape(Helpers::truncate($file['absolute_path']));
 
-                if ($input->getOption('assume-yes') !== true) {
+                if (!$assumeYes) {
                     $ask = PHP_EOL.'<options=bold>Do you want delete: <fg=red;options=bold,underscore>'.OutputFormatter::escape(Helpers::truncate($file['absolute_path'], 70)).'</> ? (defaults: no)</>';
-                    $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
-                    $question->setErrorMessage('Option %s is invalid.');
-                    $answer = $helper->ask($input, $output, $question);
+                    $answer = $helper->ask($input, $output, self::question($ask));
 
                     if ($answer === 'quit') {
                         $quit = true;
@@ -116,7 +87,7 @@ class RemoveCommand extends Command
 
         $emptyDirectories = $quit ? [] : $cleaner->getEmptyDirectories();
 
-        if (!$quit && count($emptyDirectories) === 0) {
+        if (!$quit && $emptyDirectories === []) {
             $console->writeln('> <fg=green>No empty directory.</>');
         }
 
@@ -126,12 +97,9 @@ class RemoveCommand extends Command
                 continue;
             }
 
-            if ($input->getOption('assume-yes') !== true) {
-                $viewDirectory = OutputFormatter::escape(Helpers::truncate($directory, 70));
-                $ask = PHP_EOL.'<options=bold>Do you want delete the empty directory: <fg=red;options=bold,underscore>'.$viewDirectory.'</> ? (defaults: no)</>';
-                $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
-                $question->setErrorMessage('Option %s is invalid.');
-                $answer = $helper->ask($input, $output, $question);
+            if (!$assumeYes) {
+                $ask = PHP_EOL.'<options=bold>Do you want delete the empty directory: <fg=red;options=bold,underscore>'.OutputFormatter::escape(Helpers::truncate($directory, 70)).'</> ? (defaults: no)</>';
+                $answer = $helper->ask($input, $output, self::question($ask));
 
                 if ($answer === 'quit') {
                     break;
@@ -152,13 +120,16 @@ class RemoveCommand extends Command
             }
         }
 
-        $date = (new \DateTime())->format('d/m/Y H:i:s');
-        $torrents = $cleaner->getnumTorrents();
-        $space = Helpers::convertFileSize($cleaner->getFreeDiskSpace(), 2);
-        $event = $time->stop();
-        $time = Helpers::humanTime($event->getDuration());
-        $console->writeln(['', '> time: '.$time.', torrents: '.$torrents.', free: '.$space.', date: '.$date]);
+        $console->writeln(['', Helpers::summary($time->stop(), $cleaner)]);
 
-        return $failures === 0 ? 0 : 1;
+        return $failures === 0 ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    private static function question(string $ask): ChoiceQuestion
+    {
+        $question = new ChoiceQuestion($ask, ['yes', 'no', 'quit'], 1);
+        $question->setErrorMessage('Option %s is invalid.');
+
+        return $question;
     }
 }

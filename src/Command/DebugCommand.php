@@ -1,73 +1,65 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner\Command;
 
+use Rtcleaner\Console\Input\Connection;
 use Rtcleaner\Debug;
 use Rtcleaner\Helpers;
+use Symfony\Component\Console\Attribute\Argument;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\MapInput;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
-use Symfony\Component\Console\Input\InputArgument;
-use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\Stopwatch;
 
-class DebugCommand extends Command
+#[AsCommand(
+    name: 'debug',
+    description: 'Debug torrents',
+    help: 'Command debug for collect some informations about a torrent'
+)]
+final class DebugCommand
 {
-    protected function configure(): void
-    {
-        $this
-            ->setName('debug')
-            ->setDescription('Debug torrents')
-            ->setHelp('Command debug for collect some informations about a torrent')
-            ->addArgument(
-                'scgi',
-                InputArgument::REQUIRED,
-                'Set the scgi hostname:port or socket file of rtorrent'
-            )
-            ->addArgument(
-                'hash',
-                InputArgument::REQUIRED,
-                'Set the hash of the torrent'
-            );
-    }
-
-    protected function execute(InputInterface $input, OutputInterface $output): int
-    {
+    public function __invoke(
+        OutputInterface $output,
+        #[MapInput] Connection $connection,
+        #[Argument('Set the hash of the torrent')] string $hash
+    ): int {
         $time = (new Stopwatch())->start('torrent');
         Helpers::title('rtorrent-cleaner - debug', $output);
-        $rtorrent = Helpers::rtorrent($input);
-        $debug = new Debug($rtorrent, $input->getArgument('hash'));
+        $rtorrent = $connection->rtorrent();
+        $debug = new Debug($rtorrent, $hash);
         $output->writeln(['', '> RPC protocol: '.$rtorrent->protocol()->label()]);
 
-        $rows = [];
         $output->writeln(['', '> Downloads infos', '']);
-        $table = new Table($output);
-        $table->setHeaders(['command: d.*', 'result']);
-        foreach ($debug->getTorrentInfo() as $cmd => $result) {
-            $rows[] = [$cmd, Helpers::truncate($result, 80)];
-        }
-        $table->setRows($rows);
-        $table->render();
+        self::table($output, 'command: d.*', $debug->getTorrentInfo());
 
         $output->writeln(['', '> Files infos']);
 
         foreach ($debug->getFilesInfo() as $file) {
-            $rows = [];
             $output->writeln('');
-            $table = new Table($output);
-            $table->setHeaders(['command: f.*', 'result']);
-            foreach ($file as $cmd => $result) {
-                $rows[] = [$cmd, Helpers::truncate($result, 80)];
-            }
-            $table->setRows($rows);
-            $table->render();
+            self::table($output, 'command: f.*', $file);
         }
 
-        $date = (new \DateTime())->format('d/m/Y H:i:s');
-        $event = $time->stop();
-        $time = Helpers::humanTime($event->getDuration());
-        $output->writeln(['', '> time: '.$time.', date: '.$date]);
+        $output->writeln(['', '> time: '.Helpers::humanTime($time->stop()->getDuration()).', date: '.date('d/m/Y H:i:s')]);
 
-        return 0;
+        return Command::SUCCESS;
+    }
+
+    /**
+     * @param array<string, mixed> $results
+     */
+    private static function table(OutputInterface $output, string $header, array $results): void
+    {
+        $rows = [];
+
+        foreach ($results as $command => $result) {
+            $rows[] = [$command, OutputFormatter::escape(Helpers::truncate(Helpers::stringify($result), 80))];
+        }
+
+        (new Table($output))->setHeaders([$header, 'result'])->setRows($rows)->render();
     }
 }

@@ -1,65 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner\Command;
 
 use Rtcleaner\Cleaner;
+use Rtcleaner\Console\Input\Connection;
+use Rtcleaner\Console\Input\Exclusions;
 use Rtcleaner\Helpers;
 use Rtcleaner\Log\Output;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\MapInput;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\TableCell;
-use Symfony\Component\Console\Input\InputArgument;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\Stopwatch;
 
-class ReportCommand extends Command
+#[AsCommand(
+    name: 'report',
+    description: 'Create a report on unnecessary files and missing files',
+    help: 'Command report for create a report on unnecessary files and missing files'
+)]
+final class ReportCommand
 {
-    protected function configure(): void
-    {
-        $this
-            ->setName('report')
-            ->setDescription('Create a report on unnecessary files and missing files')
-            ->setHelp('Command report for create a report on unnecessary files and missing files')
-            ->addArgument(
-                'scgi',
-                InputArgument::REQUIRED,
-                'Set the scgi hostname:port or socket file of rtorrent'
-            )
-            ->addOption(
-                'exclude-files',
-                'f',
-                InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Excludes files with a pattern'
-            )
-            ->addOption(
-                'exclude-dirs',
-                'd',
-                InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Excludes directories, must be relative to the default rtorrent directory'
-            )
-            ->addOption(
-                'log',
-                'l',
-                InputOption::VALUE_OPTIONAL,
-                'Log output console in a file',
-                false
-            );
-    }
-
-    protected function execute(InputInterface $input, OutputInterface $output): int
-    {
+    public function __invoke(
+        OutputInterface $output,
+        #[MapInput] Connection $connection,
+        #[MapInput] Exclusions $exclusions,
+        #[Option('Log output console in a file', shortcut: 'l')] bool|string $log = false
+    ): int {
         $time = (new Stopwatch())->start('report');
-        $console = new Output($output, $input->getOption('log'));
+        $console = new Output($output, $log);
         Helpers::title('rtorrent-cleaner - report', $console);
 
-        $cleaner = new Cleaner(
-            Helpers::rtorrent($input),
-            $input->getOption('exclude-files'),
-            $input->getOption('exclude-dirs'),
-            $output
-        );
+        $cleaner = new Cleaner($connection->rtorrent(), $exclusions->excludeFiles, $exclusions->excludeDirs, $output);
 
         $console->writeln('');
 
@@ -68,22 +44,21 @@ class ReportCommand extends Command
         }
 
         $filesNotTracked = $cleaner->getFilesNotTracked();
-        $nbFileNotTracked = count($filesNotTracked);
 
-        if ($nbFileNotTracked > 0) {
+        if ($filesNotTracked !== []) {
             $rows = [];
             $totalSize = $i = 0;
             foreach ($filesNotTracked as $file) {
                 $totalSize += $file['size'];
                 $rows[] = [
                     ++$i,
-                    Helpers::truncate($file['absolute_path']),
+                    OutputFormatter::escape(Helpers::truncate($file['absolute_path'])),
                     Helpers::convertFileSize($file['size'], 2)
                 ];
             }
 
             $console->table(
-                ['', '<fg=yellow>'.$nbFileNotTracked.' files are not tracked by rtorrent</>', '<fg=yellow>Size</>'],
+                ['', '<fg=yellow>'.count($filesNotTracked).' files are not tracked by rtorrent</>', '<fg=yellow>Size</>'],
                 $rows,
                 ['', '<fg=yellow>Total recoverable space</>', '<fg=yellow>'.Helpers::convertFileSize($totalSize, 2).'</>']
             );
@@ -93,7 +68,7 @@ class ReportCommand extends Command
 
         $skippedFiles = $cleaner->getSkippedFiles();
 
-        if (count($skippedFiles) > 0) {
+        if ($skippedFiles !== []) {
             $rows = [];
             $i = 0;
             foreach ($skippedFiles as $file) {
@@ -113,20 +88,19 @@ class ReportCommand extends Command
         }
 
         $console->writeln('');
-        $missingFile = $cleaner->getMissingFiles();
-        $nbmissingFile = count($missingFile);
+        $missingFiles = $cleaner->getMissingFiles();
 
-        if ($nbmissingFile > 0) {
+        if ($missingFiles !== []) {
             $rows = [];
             $totalSize = $i = 0;
 
-            foreach ($missingFile as $torrent) {
+            foreach ($missingFiles as $torrent) {
                 foreach ($torrent['files'] as $file) {
                     $totalSize += $file['size'];
                     $rows[] = [
                         ++$i,
-                        Helpers::truncate($file['name'], 50),
-                        Helpers::truncate($torrent['torrent'], 50),
+                        OutputFormatter::escape(Helpers::truncate($file['name'], 50)),
+                        OutputFormatter::escape(Helpers::truncate($torrent['torrent'], 50)),
                         Helpers::convertFileSize($file['size'], 2)
                     ];
                 }
@@ -141,13 +115,8 @@ class ReportCommand extends Command
             $console->writeln('> <fg=green>No missing files.</>');
         }
 
-        $date = (new \DateTime())->format('d/m/Y H:i:s');
-        $torrents = $cleaner->getnumTorrents();
-        $space = Helpers::convertFileSize($cleaner->getFreeDiskSpace(), 2);
-        $event = $time->stop();
-        $time = Helpers::humanTime($event->getDuration());
-        $console->writeln(['', '> time: '.$time.', torrents: '.$torrents.', free: '.$space.', date: '.$date]);
+        $console->writeln(['', Helpers::summary($time->stop(), $cleaner)]);
 
-        return 0;
+        return Command::SUCCESS;
     }
 }

@@ -10,17 +10,6 @@ enum Protocol: string
     case Json = 'json';
     case Xml = 'xml';
 
-    public static function fromOption(?string $value): self
-    {
-        $protocol = self::tryFrom(strtolower(trim((string) $value)));
-
-        if ($protocol === null) {
-            throw new \InvalidArgumentException('Invalid RPC protocol "'.$value.'": expected "auto", "json" or "xml".');
-        }
-
-        return $protocol;
-    }
-
     public function label(): string
     {
         return match ($this) {

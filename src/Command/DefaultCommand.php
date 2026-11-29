@@ -1,12 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rtcleaner\Command;
 
 use Symfony\Component\Console\Command\ListCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class DefaultCommand extends ListCommand
+/**
+ * The list command, under the banner.
+ */
+final class DefaultCommand extends ListCommand
 {
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
@@ -18,8 +23,6 @@ class DefaultCommand extends ListCommand
             '|_|   \__\___/|_|  |_|  \___|_| |_|\__|  \___|_|\___|\__,_|_| |_|\___|_|'
         ]);
 
-        parent::execute($input, $output);
-
-        return 0;
+        return parent::execute($input, $output);
     }
 }

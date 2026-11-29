@@ -16,4 +16,35 @@ final class ReportCommandTest extends CommandTestCase
         $this->assertStringContainsString('rtorrent has no torrent: every file is listed as not tracked.', $display);
         $this->assertStringContainsString($root.'/downloads/movie.mkv', $display);
     }
+
+    public function testDetectsTheProtocolUnlessRpcIsGiven(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+
+        $this->execute('report');
+        $this->execute('report', ['--rpc' => 'json']);
+
+        $methods = $this->calledMethods();
+        $this->assertSame('system.client_version', $methods[0], 'auto mode probes JSON-RPC first');
+        $this->assertSame(1, array_count_values($methods)['system.client_version'], '--rpc=json does not probe');
+    }
+
+    public function testLogsTheOutputInAFile(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie', 'downloads/orphan.txt' => 'orphan']);
+        $this->startRtorrent([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]]);
+        $cwd = getcwd();
+        chdir($root);
+
+        try {
+            $this->execute('report', ['--log' => null]);
+            $this->execute('report', ['--log' => $root.'/custom.log']);
+        } finally {
+            chdir($cwd);
+        }
+
+        $this->assertStringContainsString($root.'/downloads/orphan.txt', (string) file_get_contents($root.'/rtorrent-cleaner.log'), '--log without value');
+        $this->assertStringContainsString($root.'/downloads/orphan.txt', (string) file_get_contents($root.'/custom.log'));
+    }
 }

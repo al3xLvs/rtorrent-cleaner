@@ -43,6 +43,16 @@ abstract class CommandTestCase extends TestCase
     }
 
     /**
+     * JSON-RPC methods received by the fake rtorrent, in order.
+     *
+     * @return list<string>
+     */
+    protected function calledMethods(): array
+    {
+        return array_map(fn (array $request) => json_decode($request['body'], true)['method'], $this->rtorrent->requests());
+    }
+
+    /**
      * @param list<string> $answers answers to the questions, in order
      */
     protected function execute(string $command, array $input = [], array $answers = []): CommandTester
