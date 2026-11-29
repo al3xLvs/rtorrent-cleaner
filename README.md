@@ -156,7 +156,8 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
 ### Safety
 
 - The download directories must only hold data of rtorrent: every file that no torrent tracks looks
-  unnecessary. Each command prints the directories it scans (`> scanned: ...`).
+  unnecessary. rtorrent-cleaner scans `directory.default` and the directories of the torrents, and
+  each command prints them (`> scanned: ...`).
 - `rm` and `mv` refuse to clean a scanned directory that does not look dedicated to rtorrent: a home
   directory (rtorrent downloads into the directory it was started from when `directory.default` is not
   set), a system directory such as `/srv` or `/mnt`, or a directory holding `.ssh`, `.bashrc`, `.config`...

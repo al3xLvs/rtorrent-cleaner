@@ -47,6 +47,25 @@ final class RemoveCommandTest extends CommandTestCase
         $this->assertFileExists($home.'/ubuntu.iso');
     }
 
+    public function testRefusesToCleanTheDefaultDirectoryOfRtorrentWhenItIsAHome(): void
+    {
+        $root = $this->createTree(['home/user/.bashrc' => 'rc', 'home/user/notes.txt' => 'notes', 'downloads/Album/01.flac' => '01']);
+        // Default configuration of rtorrent, started from the home directory.
+        $this->startRtorrent([['AAA', 'Album', $root.'/downloads/Album', [['01.flac', 2]]]], [
+            'directory.default' => './',
+            'system.cwd'        => $root.'/home/user'
+        ]);
+
+        try {
+            $this->execute('rm', ['--assume-yes' => true]);
+            $this->fail('rm must refuse to clean a home directory.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('"'.$root.'/home/user" (it holds .bashrc)', $e->getMessage());
+        }
+
+        $this->assertFileExists($root.'/home/user/notes.txt');
+    }
+
     public function testReportsAFileThatCannotBeDeletedAndCarriesOn(): void
     {
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {

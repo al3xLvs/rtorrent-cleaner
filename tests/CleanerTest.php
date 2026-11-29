@@ -91,6 +91,38 @@ final class CleanerTest extends TestCase
         $this->cleaner([['AAA', 'single.mkv', '.', [['single.mkv', 6]]]]);
     }
 
+    public function testScansTheDefaultDirectoryAlongWithTheDirectoriesOfTheTorrents(): void
+    {
+        $root = $this->createTree([
+            'downloads/A/a.mkv'         => 'a',
+            'downloads/B/b.mkv'         => 'b',
+            'downloads/Removed/old.mkv' => 'remains of a torrent removed from rtorrent',
+            'downloads/loose.txt'       => 'loose',
+            'elsewhere/C/c.mkv'         => 'c',
+            'elsewhere/C/extra.nfo'     => 'extra'
+        ]);
+        // Only multi-file torrents: none of them is stored in directory.default itself.
+        $cleaner = $this->cleaner([
+            ['AAA', 'A', $root.'/downloads/A', [['a.mkv', 1]]],
+            ['BBB', 'B', $root.'/downloads/B', [['b.mkv', 1]]],
+            ['CCC', 'C', $root.'/elsewhere/C', [['c.mkv', 1]]]
+        ], ['directory.default' => $root.'/downloads']);
+
+        $this->assertSame([$root.'/downloads', $root.'/elsewhere/C'], $cleaner->getScannedDirectories());
+        $this->assertSame([$root.'/downloads/Removed/old.mkv', $root.'/downloads/loose.txt', $root.'/elsewhere/C/extra.nfo'], $this->untracked($cleaner));
+    }
+
+    public function testIgnoresADefaultDirectoryThatCannotBeReached(): void
+    {
+        $root = $this->createTree(['downloads/movie.mkv' => 'movie']);
+
+        foreach (['/nonexistent/downloads', '', '~/downloads'] as $default) {
+            $cleaner = $this->cleaner([['AAA', 'movie.mkv', $root.'/downloads', [['movie.mkv', 5]]]], ['directory.default' => $default]);
+
+            $this->assertSame([$root.'/downloads'], $cleaner->getScannedDirectories(), 'directory.default: "'.$default.'"');
+        }
+    }
+
     public function testExpandsTheHomeDirectoryOfRtorrent(): void
     {
         $root = $this->createTree(['home/rtorrent/downloads/orphan.txt' => 'orphan']);

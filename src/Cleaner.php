@@ -261,8 +261,7 @@ final class Cleaner
         $this->numTorrents = count($torrents);
 
         if ($this->numTorrents === 0) {
-            $default = self::string($this->rtorrent->call('directory.default'), 'directory.default');
-            $this->directories = self::scanRoots([$this->absolutePath($default, 'directory.default')]);
+            $this->directories = self::scanRoots([$this->absolutePath($this->defaultDirectory(), 'directory.default')]);
 
             return;
         }
@@ -304,9 +303,46 @@ final class Cleaner
             $progressBar->advance();
         }
 
+        $default = $this->reachableDefaultDirectory();
+
+        if ($default !== null) {
+            $directories[] = $default;
+        }
+
         $this->directories = self::scanRoots($directories);
         $progressBar->setMessage('<fg=green>completed successfully!</>', 'status');
         $progressBar->finish();
+    }
+
+    private function defaultDirectory(): string
+    {
+        return self::string($this->rtorrent->call('directory.default'), 'directory.default');
+    }
+
+    /**
+     * directory.default, when it can be reached: the remains of the torrents removed from rtorrent
+     * are there, even when every remaining torrent is a multi-file one stored in its own directory.
+     */
+    private function reachableDefaultDirectory(): ?string
+    {
+        try {
+            $default = $this->defaultDirectory();
+        } catch (FaultException) {
+            return null;
+        }
+
+        if ($default === '') {
+            return null;
+        }
+
+        try {
+            $directory = $this->absolutePath($default, 'directory.default');
+        } catch (\RuntimeException) {
+            // A relative or "~" path whose base directory rtorrent does not report.
+            return null;
+        }
+
+        return is_dir($directory) ? $directory : null;
     }
 
     /**
