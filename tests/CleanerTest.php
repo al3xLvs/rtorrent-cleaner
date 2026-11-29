@@ -320,6 +320,17 @@ final class CleanerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root.'/downloads/empty');
     }
 
+    public function testIgnoresTheMissingFilesThatRtorrentDoesNotDownload(): void
+    {
+        $root = $this->createTree(['downloads/Album/01.flac' => '01', 'downloads/Album/02.flac' => 'not downloaded, but present']);
+
+        // Priorities: 0 is "off" (not downloaded), 1 normal, 2 high.
+        $cleaner = $this->cleaner([['AAA', 'Album', $root.'/downloads/Album', [['01.flac', 2], ['02.flac', 2, 0], ['03.flac', 2, 0], ['04.flac', 2, 2]]]]);
+
+        $this->assertSame([['name' => '04.flac', 'size' => 2]], $cleaner->getMissingFiles()['AAA']['files']);
+        $this->assertSame([], $this->untracked($cleaner), 'a file present on disk stays tracked whatever its priority');
+    }
+
     public function testTellsTheTorrentsOutOfReachFromTheTorrentsWithMissingFiles(): void
     {
         $root = $this->createTree(['downloads/Kept/01.flac' => '01']);
@@ -435,8 +446,8 @@ final class CleanerTest extends TestCase
     }
 
     /**
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files, .torrent file, multi-file
-     * @param array<string, string>                                                                          $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority), .torrent file, multi-file
+     * @param array<string, string>                                                                                         $globals  results of the global commands
      */
     private function cleaner(array $torrents, array $globals = []): Cleaner
     {
@@ -446,8 +457,8 @@ final class CleanerTest extends TestCase
     /**
      * rtorrent double: d.multicall2, f.multicall and the global commands of $globals.
      *
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files, .torrent file, multi-file
-     * @param array<string, string>                                                                          $globals  results of the global commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority), .torrent file, multi-file
+     * @param array<string, string>                                                                                         $globals  results of the global commands
      */
     private function rtorrent(array $torrents, array $globals = []): Rtorrent
     {
@@ -460,7 +471,7 @@ final class CleanerTest extends TestCase
             if ($method === 'f.multicall') {
                 foreach ($torrents as [$hash, , , $files]) {
                     if ($hash === $params[0]) {
-                        return $files;
+                        return array_map(fn (array $file): array => [$file[0], $file[1], $file[2] ?? 1], $files);
                     }
                 }
             }

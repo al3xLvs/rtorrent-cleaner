@@ -318,7 +318,7 @@ final class Cleaner
                 $directories[] = $directory;
             }
 
-            foreach (self::rows($this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=']), 2, 'f.multicall') as $file) {
+            foreach (self::rows($this->rtorrent->call('f.multicall', [$hash, '', 'f.path=', 'f.size_bytes=', 'f.priority=']), 3, 'f.multicall') as $file) {
                 $path = self::string($file[0], 'f.multicall');
                 // An integer, or a float on 32-bit PHP above 2 GiB.
                 $size = self::size($file[1], 'f.multicall');
@@ -327,6 +327,9 @@ final class Cleaner
                 if ($identity !== null) {
                     $this->trackedPaths[$identity[0]] = true;
                     $this->trackedInodes[$identity[1]] = true;
+                } elseif (self::integer($file[2], 'f.multicall') === 0) {
+                    // Priority "off": rtorrent does not download this file, it is not missing.
+                    continue;
                 } elseif (isset($this->missingFiles[$hash])) {
                     $this->missingFiles[$hash]['files'][] = ['name' => $path, 'size' => $size];
                 } else {
@@ -695,6 +698,15 @@ final class Cleaner
     {
         if (!is_string($value)) {
             throw new RpcException('Unexpected response of rtorrent to "'.$method.'": a string was expected, '.get_debug_type($value).' received.');
+        }
+
+        return $value;
+    }
+
+    private static function integer(mixed $value, string $method): int
+    {
+        if (!is_int($value)) {
+            throw new RpcException('Unexpected response of rtorrent to "'.$method.'": an integer was expected, '.get_debug_type($value).' received.');
         }
 
         return $value;

@@ -179,6 +179,7 @@ rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
   look unnecessary). `report` still lists the files, with a warning.
 - `rm` asks before removing each empty directory (`--assume-yes` removes them without asking).
   Hidden directories and the directories excluded with `--exclude-dirs` are never removed.
+- A file that rtorrent does not download (priority "off") is not missing.
 - A torrent whose download directory does not exist here (a volume that is not mounted, another
   machine) is out of reach: its files are neither tracked nor missing, `report` lists it apart and
   `torrents` never offers to delete or redownload it.

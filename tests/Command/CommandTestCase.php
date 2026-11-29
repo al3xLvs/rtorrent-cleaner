@@ -25,8 +25,8 @@ abstract class CommandTestCase extends TestCase
     }
 
     /**
-     * @param list<array{0: string, 1: string, 2: string, 3: list<array{string, int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files, .torrent file, multi-file
-     * @param array<string, mixed>                                                                           $globals  results of the other commands
+     * @param list<array{0: string, 1: string, 2: string, 3: list<array{0: string, 1: int, 2?: int}>, 4?: string, 5?: int}> $torrents hash, name, directory, files (path, size, priority), .torrent file, multi-file
+     * @param array<string, mixed>                                                                                          $globals  results of the other commands
      */
     protected function startRtorrent(array $torrents, array $globals = []): void
     {
@@ -37,7 +37,7 @@ abstract class CommandTestCase extends TestCase
         ];
 
         foreach ($torrents as [$hash, , , $files]) {
-            $routes['f.multicall '.$hash] = $files;
+            $routes['f.multicall '.$hash] = array_map(fn (array $file): array => [$file[0], $file[1], $file[2] ?? 1], $files);
         }
 
         $this->rtorrent = FakeScgiServer::rtorrent($routes);
