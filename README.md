@@ -12,8 +12,9 @@ rtorrent-cleaner is a tool to clean up unnecessary files in rtorrent
 
 ## Requirements
 
-- php 5.5.9 and above (php 7.2 recommended)
-- php extension: `php-cli`, `php-xmlrpc` and `php-mbstring`
+- php 8.2 and above
+- php extensions: `dom`, `iconv` and `json` (Debian/Ubuntu: `php-cli` and `php-xml`, Alpine: `php84-dom` and `php84-iconv`)
+- rtorrent with SCGI enabled (`network.scgi.open_port` or `network.scgi.open_local`)
 
 ## Installation
 
@@ -138,6 +139,14 @@ rtorrent-cleaner report -d movies -d series 127.0.0.1:5000
 ```
 
 The second example excludes the `movies` and `series` directories
+
+Option for all the commands to choose the RPC protocol: `--rpc=auto|json|xml`  
+By default (`auto`), rtorrent-cleaner uses JSON-RPC when rtorrent supports it (rtorrent 0.15.2 and above),
+and XML-RPC otherwise (older versions, or `network.rpc.use_jsonrpc.set = 0` in rtorrent.rc).
+
+```sh
+rtorrent-cleaner report --rpc=xml 127.0.0.1:5000
+```
 
 ## Usage with docker
 
